@@ -16,6 +16,7 @@ import { useIntegration } from '@gitroom/frontend/components/launches/helpers/us
 import { FacebookPreview } from '@gitroom/frontend/components/new-launch/providers/facebook/facebook.preview';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useEffect } from 'react';
+import { FacebookAudience } from '@gitroom/frontend/components/new-launch/providers/facebook/facebook.audience';
 import { CommentRuleOnPublishEditor } from '@gitroom/frontend/components/comment-automation/comment-rule-on-publish';
 
 const postType = [
@@ -48,6 +49,14 @@ export const FacebookSettings = () => {
       setValue('text_format_preset_id', '');
     }
   }, [presetAvailable, preset, setValue]);
+
+  // Stories have no audience option on Facebook.
+  useEffect(() => {
+    if (postCurrentType === 'story') {
+      setValue('audience_countries', []);
+      setValue('audience_locales', []);
+    }
+  }, [postCurrentType, setValue]);
 
   return (
     <>
@@ -114,6 +123,8 @@ export const FacebookSettings = () => {
           </div>
         </>
       )}
+
+      {postCurrentType !== 'story' && <FacebookAudience />}
 
       <div className="mt-[18px]">
         <CommentRuleOnPublishEditor {...register('commentRule')} />

@@ -25,6 +25,11 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 
 export const META_GRAPH_API_VERSION = 'v25.0';
 
+// Facebook has no audience option for stories: refuse instead of showing a post
+// meant for a restricted audience to everyone.
+const STORY_AUDIENCE_ERROR =
+  'Country and language targeting is not available for stories';
+
 @Rules(
   "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story."
 )
@@ -75,6 +80,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     if (settings?.post_type === 'story') {
       if (!firstPost?.length) {
         return 'Story should have at least one media';
+      }
+
+      if (Object.keys(this.audienceTargeting(settings)).length) {
+        return STORY_AUDIENCE_ERROR;
       }
     }
     return true;
@@ -552,6 +561,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     const isStory = firstPost?.settings?.post_type === 'story';
 
     if (isStory) {
+      // A draft is saved without checkValidity and can be scheduled later.
+      if (Object.keys(this.audienceTargeting(firstPost.settings)).length) {
+        throw new BadBody(this.identifier, '{}', '{}', STORY_AUDIENCE_ERROR);
+      }
+
       // Only upload the media here - uploads are invisible until the
       // publish calls, which run one at a time in finalizePost so a failure
       // can never re-publish the stories that already went out.
@@ -804,12 +818,37 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // feed_targeting only prioritizes the audience, targeting hides the post from
+  // everyone else.
+  private audienceTargeting(settings?: FacebookDto) {
+    const countries = settings?.audience_countries || [];
+    const locales = settings?.audience_locales || [];
+    if (!countries.length && !locales.length) {
+      return {};
+    }
+
+    return {
+      [settings?.audience_mode === 'restrict' ? 'targeting' : 'feed_targeting']:
+        {
+          ...(countries.length
+            ? {
+                geo_locations: {
+                  countries: countries.map((p) => p.toUpperCase()),
+                },
+              }
+            : {}),
+          ...(locales.length ? { locales } : {}),
+        },
+    };
+  }
+
   private async postNonStory(
     id: string,
     accessToken: string,
     postDetails: PostDetails<FacebookDto>[]
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
+    const audience = this.audienceTargeting(firstPost?.settings);
 
     let finalId = '';
     let finalUrl = '';
@@ -884,6 +923,14 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         )}&access_token=${accessToken}`,
         {
           method: 'POST',
+          ...(Object.keys(audience).length
+            ? {
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(audience),
+              }
+            : {}),
         },
         'publish reel'
       );
@@ -945,6 +992,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                 ...(withPreset && presetId
                   ? { text_format_preset_id: presetId }
                   : {}),
+                ...audience,
                 message: firstPost.message,
                 published: true,
               }),

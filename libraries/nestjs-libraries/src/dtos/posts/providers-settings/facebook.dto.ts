@@ -1,12 +1,16 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
+  IsISO31661Alpha2,
   IsOptional,
   IsString,
   ValidateIf,
   ValidateNested,
   IsUrl,
 } from 'class-validator';
+import { JSONSchema } from 'class-validator-jsonschema';
 import { CommentRuleOnPublishDto } from '@gitroom/nestjs-libraries/dtos/comment-automation/comment-automation.dto';
 
 // Maximum characters Facebook allows on a background ("text format") post.
@@ -101,6 +105,106 @@ export const FACEBOOK_PRESETS: FacebookPreset[] = [
   { id: '1365883126823705', name: 'Solid blue' },
 ];
 
+// Facebook accepts at most 25 countries per post.
+export const FACEBOOK_MAX_COUNTRIES = 25;
+
+// Facebook's own language keys, read from the Graph API on 2026-12-07
+// (GET /search?type=adlocale&limit=1000).
+export const FACEBOOK_LOCALES: { id: number; name: string }[] = [
+  { id: 1001, name: 'English (All)' },
+  { id: 6, name: 'English (US)' },
+  { id: 24, name: 'English (UK)' },
+  { id: 36, name: 'Afrikaans' },
+  { id: 87, name: 'Albanian' },
+  { id: 28, name: 'Arabic' },
+  { id: 68, name: 'Armenian' },
+  { id: 53, name: 'Azerbaijani' },
+  { id: 59, name: 'Basque' },
+  { id: 54, name: 'Belarusian' },
+  { id: 45, name: 'Bengali' },
+  { id: 55, name: 'Bosnian' },
+  { id: 37, name: 'Bulgarian' },
+  { id: 1, name: 'Catalan' },
+  { id: 56, name: 'Cebuano' },
+  { id: 1004, name: 'Chinese (All)' },
+  { id: 20, name: 'Simplified Chinese (China)' },
+  { id: 21, name: 'Traditional Chinese (Hong Kong)' },
+  { id: 22, name: 'Traditional Chinese (Taiwan)' },
+  { id: 38, name: 'Croatian' },
+  { id: 2, name: 'Czech' },
+  { id: 4, name: 'Danish' },
+  { id: 14, name: 'Dutch' },
+  { id: 57, name: 'Esperanto' },
+  { id: 58, name: 'Estonian' },
+  { id: 62, name: 'Faroese' },
+  { id: 26, name: 'Filipino' },
+  { id: 8, name: 'Finnish' },
+  { id: 83, name: 'Flemish' },
+  { id: 1003, name: 'French (All)' },
+  { id: 44, name: 'French (Canada)' },
+  { id: 9, name: 'French (France)' },
+  { id: 63, name: 'Frisian' },
+  { id: 65, name: 'Galician' },
+  { id: 72, name: 'Georgian' },
+  { id: 5, name: 'German' },
+  { id: 39, name: 'Greek' },
+  { id: 66, name: 'Guarani' },
+  { id: 67, name: 'Gujarati' },
+  { id: 29, name: 'Hebrew' },
+  { id: 46, name: 'Hindi' },
+  { id: 30, name: 'Hungarian' },
+  { id: 69, name: 'Icelandic' },
+  { id: 25, name: 'Indonesian' },
+  { id: 64, name: 'Irish' },
+  { id: 10, name: 'Italian' },
+  { id: 11, name: 'Japanese' },
+  { id: 70, name: 'Japanese (Kansai)' },
+  { id: 71, name: 'Javanese' },
+  { id: 75, name: 'Kannada' },
+  { id: 73, name: 'Kazakh' },
+  { id: 74, name: 'Khmer' },
+  { id: 12, name: 'Korean' },
+  { id: 78, name: 'Latvian' },
+  { id: 40, name: 'Lithuanian' },
+  { id: 79, name: 'Macedonian' },
+  { id: 41, name: 'Malay' },
+  { id: 50, name: 'Malayalam' },
+  { id: 81, name: 'Marathi' },
+  { id: 80, name: 'Mongolian' },
+  { id: 82, name: 'Nepali' },
+  { id: 76, name: 'Northern Kurdish (Kurmanji)' },
+  { id: 13, name: 'Norwegian (bokmal)' },
+  { id: 84, name: 'Norwegian (nynorsk)' },
+  { id: 85, name: 'Pashto' },
+  { id: 60, name: 'Persian' },
+  { id: 15, name: 'Polish' },
+  { id: 1005, name: 'Portuguese (All)' },
+  { id: 16, name: 'Portuguese (Brazil)' },
+  { id: 31, name: 'Portuguese (Portugal)' },
+  { id: 47, name: 'Punjabi' },
+  { id: 32, name: 'Romanian' },
+  { id: 17, name: 'Russian' },
+  { id: 42, name: 'Serbian' },
+  { id: 86, name: 'Sinhala' },
+  { id: 33, name: 'Slovak' },
+  { id: 34, name: 'Slovenian' },
+  { id: 1002, name: 'Spanish (All)' },
+  { id: 23, name: 'Spanish' },
+  { id: 7, name: 'Spanish (Spain)' },
+  { id: 88, name: 'Swahili' },
+  { id: 18, name: 'Swedish' },
+  { id: 89, name: 'Tajik' },
+  { id: 48, name: 'Tamil' },
+  { id: 49, name: 'Telugu' },
+  { id: 35, name: 'Thai' },
+  { id: 19, name: 'Turkish' },
+  { id: 52, name: 'Ukrainian' },
+  { id: 90, name: 'Urdu' },
+  { id: 91, name: 'Uzbek' },
+  { id: 27, name: 'Vietnamese' },
+  { id: 3, name: 'Welsh' },
+];
+
 export class FacebookDto {
   @IsOptional()
   @ValidateIf(p => p.url)
@@ -117,6 +221,38 @@ export class FacebookDto {
   @IsOptional()
   @IsString()
   text_format_preset_id?: string;
+
+  @IsOptional()
+  @IsIn(['prefer', 'restrict'])
+  @JSONSchema({
+    description:
+      'How audience_countries / audience_locales are applied. "prefer" (default): the selected audience is more likely to see the post, others still can. ' +
+      '"restrict": nobody outside the selected audience can see the post. Only use "restrict" when the user explicitly asks to hide the post from everyone else.',
+  })
+  audience_mode?: 'prefer' | 'restrict';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(FACEBOOK_MAX_COUNTRIES)
+  @IsISO31661Alpha2({ each: true })
+  @JSONSchema({
+    description:
+      'Target audience countries as ISO 3166-1 alpha-2 codes, for example ["US", "GB"]. Maximum 25. Not available for stories.',
+  })
+  audience_countries?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(
+    FACEBOOK_LOCALES.map((p) => p.id),
+    { each: true }
+  )
+  @JSONSchema({
+    description:
+      'Target audience languages as Facebook locale ids, for example [1001] for all English speakers. Not available for stories. Ids: ' +
+      FACEBOOK_LOCALES.map((p) => `${p.id} = ${p.name}`).join(', '),
+  })
+  audience_locales?: number[];
 
   // Scheduling-time comment-automation rule for this post. Activated by
   // PostsService.updatePost once the post actually publishes and a real
