@@ -94,11 +94,8 @@ export class PublicIntegrationsController {
       throw new HttpException({ msg: 'No file provided' }, 400);
     }
 
-    const getFile = await this.storage.uploadFile(file);
-    return this._mediaService.saveFile(
-      org.id,
-      getFile.originalname,
-      getFile.path
+    return this._mediaService.saveFileOnce(org.id, file.buffer, () =>
+      this.storage.uploadFile(file)
     );
   }
 
@@ -146,23 +143,19 @@ export class PublicIntegrationsController {
     const mimetype = detected.mime;
     const ext = detected.ext;
 
-    const getFile = await this.storage.uploadFile({
-      buffer,
-      mimetype,
-      size: buffer.length,
-      path: '',
-      fieldname: '',
-      destination: '',
-      stream: new Readable(),
-      filename: '',
-      originalname: `upload.${ext}`,
-      encoding: '',
-    });
-
-    return this._mediaService.saveFile(
-      org.id,
-      getFile.originalname,
-      getFile.path
+    return this._mediaService.saveFileOnce(org.id, buffer, () =>
+      this.storage.uploadFile({
+        buffer,
+        mimetype,
+        size: buffer.length,
+        path: '',
+        fieldname: '',
+        destination: '',
+        stream: new Readable(),
+        filename: '',
+        originalname: `upload.${ext}`,
+        encoding: '',
+      })
     );
   }
 

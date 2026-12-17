@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { HttpException, Injectable } from '@nestjs/common';
 import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media/media.repository';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
@@ -57,8 +58,46 @@ export class MediaService {
     }
   }
 
-  saveFile(org: string, fileName: string, filePath: string, originalName?: string) {
-    return this._mediaRepository.saveFile(org, fileName, filePath, originalName);
+  saveFile(
+    org: string,
+    fileName: string,
+    filePath: string,
+    originalName?: string
+  ) {
+    return this._mediaRepository.saveFile(
+      org,
+      fileName,
+      filePath,
+      originalName
+    );
+  }
+
+  // Re-uploading identical bytes (API callers reschedule by delete + recreate
+  // with a fresh upload) returns the existing media instead of a second copy
+  // on disk. The media GC soft-deletes Media rows whose file it removes, so a
+  // match always points at a file that still exists.
+  async saveFileOnce(
+    org: string,
+    buffer: Buffer,
+    store: () => Promise<{ originalname: string; path: string }>
+  ) {
+    const contentHash = createHash('sha256').update(buffer).digest('hex');
+    const existing = await this._mediaRepository.findByContentHash(
+      org,
+      contentHash
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const file = await store();
+    return this._mediaRepository.saveFile(
+      org,
+      file.originalname,
+      file.path,
+      undefined,
+      contentHash
+    );
   }
 
   getMedia(org: string, page: number, search?: string) {

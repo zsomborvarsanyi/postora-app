@@ -6,7 +6,30 @@ import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/sa
 export class MediaRepository {
   constructor(private _media: PrismaRepository<'media'>) {}
 
-  saveFile(org: string, fileName: string, filePath: string, originalName?: string) {
+  private static readonly fileSelect = {
+    id: true,
+    name: true,
+    originalName: true,
+    path: true,
+    thumbnail: true,
+    alt: true,
+  };
+
+  findByContentHash(org: string, contentHash: string) {
+    return this._media.model.media.findFirst({
+      where: { organizationId: org, contentHash, deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: MediaRepository.fileSelect,
+    });
+  }
+
+  saveFile(
+    org: string,
+    fileName: string,
+    filePath: string,
+    originalName?: string,
+    contentHash?: string
+  ) {
     return this._media.model.media.create({
       data: {
         organization: {
@@ -17,15 +40,9 @@ export class MediaRepository {
         name: fileName,
         path: filePath,
         originalName: originalName || null,
+        contentHash: contentHash || null,
       },
-      select: {
-        id: true,
-        name: true,
-        originalName: true,
-        path: true,
-        thumbnail: true,
-        alt: true,
-      },
+      select: MediaRepository.fileSelect,
     });
   }
 

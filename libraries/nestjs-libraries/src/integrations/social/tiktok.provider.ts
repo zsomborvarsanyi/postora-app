@@ -510,7 +510,11 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   // the publish and duplicate the post.
   override async checkPostStatus(
     accessToken: string,
-    pendingData: { publishId: string },
+    pendingData: {
+      publishId: string;
+      videoSize?: number;
+      firstCheckAt?: number;
+    },
     integration: Integration
   ): Promise<PendingCheckResponse> {
     let post: any;
@@ -585,7 +589,58 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       );
     }
 
-    return { status: 'pending', pendingData };
+    return this.pendingOrStalled(post?.data || {}, pendingData);
+  }
+
+  // The post workflow polls for ~30 minutes, then marks the post with a bare
+  // "Could not confirm the post status". Fail a bit earlier with TikTok's own
+  // last status, the byte counts and the publish_id, so the cause is visible
+  // in Postora (e.g. a swallowed chunk failure shows as uploaded < size).
+  static readonly TIKTOK_STALL_MS = 27 * 60 * 1000;
+  pendingOrStalled(
+    data: {
+      status?: string;
+      uploaded_bytes?: number;
+      downloaded_bytes?: number;
+      fail_reason?: string;
+    },
+    pendingData: {
+      publishId: string;
+      videoSize?: number;
+      firstCheckAt?: number;
+    },
+    now = Date.now()
+  ): PendingCheckResponse {
+    const firstCheckAt = pendingData.firstCheckAt || now;
+    if (now - firstCheckAt < TiktokProvider.TIKTOK_STALL_MS) {
+      return {
+        status: 'pending',
+        pendingData: { ...pendingData, firstCheckAt },
+      };
+    }
+
+    const bytes =
+      data.uploaded_bytes !== undefined
+        ? `, uploaded ${data.uploaded_bytes}${
+            pendingData.videoSize ? ` of ${pendingData.videoSize}` : ''
+          } bytes`
+        : data.downloaded_bytes !== undefined
+        ? `, downloaded ${data.downloaded_bytes} bytes`
+        : '';
+    const message = `TikTok stuck in ${
+      data.status || 'unknown status'
+    } after ${Math.round(
+      (now - firstCheckAt) / 60000
+    )} min${bytes}, publishId=${
+      pendingData.publishId
+    }. Check the TikTok account before posting again.`;
+
+    throw new BadBody(
+      'tiktok-stalled',
+      JSON.stringify({ message, ...data }),
+      Buffer.from(message),
+      message
+    );
   }
 
   // UPLOAD does not publish - it only drops the media into the user's TikTok
@@ -905,6 +960,11 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     const text = await upload.text().catch(() => '{}');
 
     if (text.includes(TiktokProvider.TIKTOK_EDGE_FUNCTION_CRASH_MARKER)) {
+      // treated as success (see above); if the bytes were in fact lost the
+      // status check reports uploaded_bytes below the video size
+      console.warn(
+        `TikTok chunk ${start}-${end}/${videoSize} answered with the CloudFront crash page (status ${upload.status}), treated as received`
+      );
       return;
     }
 
@@ -951,6 +1011,19 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // TIKTOK_VIDEO_SOURCE=PULL_FROM_URL makes TikTok download the video from its
+  // public URL instead of us pushing the bytes. Since 2026-12-17 FILE_UPLOAD
+  // stalls in PROCESSING_UPLOAD for every file (from any IP), while
+  // PULL_FROM_URL completes; upstream left PULL for a TikTok bug, so keep both.
+  // Needs the media URL's domain verified in the TikTok developer app.
+  private pullVideoFromUrl(path?: string) {
+    return (
+      process.env.TIKTOK_VIDEO_SOURCE === 'PULL_FROM_URL' &&
+      !!path &&
+      path.indexOf('http') === 0
+    );
+  }
+
   private buildTikokSourceInfoBody(
     firstPost: PostDetails<TikTokDto>,
     videoSize?: number
@@ -970,6 +1043,15 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
           source: 'PULL_FROM_URL',
           photo_cover_index: 0,
           photo_images: firstPost.media?.map((p) => p.path),
+        },
+      };
+    }
+
+    if (this.pullVideoFromUrl(firstPost?.media?.[0]?.path)) {
+      return {
+        source_info: {
+          source: 'PULL_FROM_URL',
+          video_url: firstPost.media![0].path,
         },
       };
     }
@@ -999,9 +1081,11 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     // For videos we only need the total size up front (HEAD / statSync) so we
     // can init the upload; the bytes themselves are streamed later, never fully
     // loaded into memory.
-    const videoSize = isPhoto
-      ? undefined
-      : await this.mediaSize(videoPath, 'tiktok-error-upload');
+    const pull = !isPhoto && this.pullVideoFromUrl(videoPath);
+    const videoSize =
+      isPhoto || pull
+        ? undefined
+        : await this.mediaSize(videoPath, 'tiktok-error-upload');
 
     const {
       data: { publish_id, upload_url },
@@ -1066,7 +1150,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         releaseURL: '',
         postId: '',
         status: 'pending',
-        pendingData: { publishId: publish_id },
+        pendingData: {
+          publishId: publish_id,
+          ...(videoSize ? { videoSize } : {}),
+        },
       },
     ];
   }

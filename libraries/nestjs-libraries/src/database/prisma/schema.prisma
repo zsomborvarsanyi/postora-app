@@ -225,6 +225,7 @@ model Media {
   thumbnail          String?
   alt                String?
   thumbnailTimestamp Int?
+  contentHash        String?
   organization       Organization        @relation(fields: [organizationId], references: [id])
   agencies           SocialMediaAgency[]
   userPicture        User[]
@@ -233,6 +234,7 @@ model Media {
   @@index([name])
   @@index([organizationId])
   @@index([type])
+  @@index([organizationId, contentHash])
 }
 
 model SocialMediaAgency {
