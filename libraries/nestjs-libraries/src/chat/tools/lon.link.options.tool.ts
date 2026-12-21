@@ -24,6 +24,7 @@ export class LonLinkOptionsTool implements AgentToolInterface {
       description: `
 LON-specific (theluxuryofnature brand) helper, not relevant for other organizations. Lists the live landing pages, products and sponsors LON can mint a trackable short link for.
 Use the returned "slug"/"sku"/"id" values with lonLinkGenerate.
+Products whose sku starts with "zz:" are Zinzino (names marked "Premier Kit" are monthly subscriptions, unmarked ones one-time) and need a sponsor with "zinzino": true; the others are Amway.
 `,
       inputSchema: z.object({}),
       outputSchema: z.object({
@@ -32,7 +33,14 @@ Use the returned "slug"/"sku"/"id" values with lonLinkGenerate.
           products: z.array(
             z.object({ sku: z.string(), name: z.string(), brand: z.string() })
           ),
-          sponsors: z.array(z.object({ id: z.number(), name: z.string() })),
+          sponsors: z.array(
+            z.object({
+              id: z.number(),
+              name: z.string(),
+              amway: z.boolean().optional(),
+              zinzino: z.boolean().optional(),
+            })
+          ),
         }),
       }),
       execute: async () => {

@@ -29,8 +29,7 @@ export class CommentAutomationController {
 
   @Post('/lon/generate-link')
   async generateLonLink(@Body() body: GenerateLonLinkDto) {
-    const shortUrl = await this._lonLinkService.generateLink(body);
-    return { shortUrl };
+    return this._lonLinkService.generateLink(body);
   }
 
   @Get('/:integrationId/posts')

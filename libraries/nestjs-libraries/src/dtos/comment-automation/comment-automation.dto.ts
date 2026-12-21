@@ -126,9 +126,9 @@ export class CopyCommentAutomationRulesDto {
 // Mirrors LON's backend/postora-generate-link.php input shape exactly -
 // see GenerateLonLinkParams in lon-link.service.ts.
 export class GenerateLonLinkDto {
-  @IsIn(['landing', 'purchase'])
+  @IsIn(['landing', 'purchase', 'message'])
   @IsDefined()
-  type: 'landing' | 'purchase';
+  type: 'landing' | 'purchase' | 'message';
 
   @IsString()
   @IsOptional()

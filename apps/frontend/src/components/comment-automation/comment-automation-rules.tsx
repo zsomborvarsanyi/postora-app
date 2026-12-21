@@ -455,7 +455,7 @@ const LonLinkPanel: FC = () => {
   const [source, setSource] = useState('instagram');
   const [medium, setMedium] = useState('komment');
   const [content, setContent] = useState('');
-  const [loading, setLoading] = useState<'landing' | 'purchase' | false>(false);
+  const [loading, setLoading] = useState<'landing' | 'purchase' | 'message' | false>(false);
 
   const loadOptions = useCallback(async () => {
     return (await fetch('/comment-automation/lon/options')).json();
@@ -478,13 +478,14 @@ const LonLinkPanel: FC = () => {
   );
 
   const fetchLink = useCallback(
-    (type: 'landing' | 'purchase') => async () => {
+    (type: 'landing' | 'purchase' | 'message') => async () => {
       setLoading(type);
       try {
         const body: any = { type, source, medium, content: content || undefined };
-        if (type === 'landing') {
+        if (type !== 'purchase') {
           body.landingSlug = landingSlug;
-        } else {
+        }
+        if (type !== 'landing') {
           body.productSku = productSku;
           body.distributorId = distributorId ? Number(distributorId) : undefined;
         }
@@ -496,8 +497,14 @@ const LonLinkPanel: FC = () => {
         if (!res.ok) {
           throw new Error('lon_link_request_failed');
         }
-        const { shortUrl } = await res.json();
-        appendLink(shortUrl);
+        const { shortUrl, message } = await res.json();
+        // A full message replaces the reply: appended text would not fit the
+        // 1000 character limit.
+        if (message) {
+          form.setValue('privateReplyText', message, { shouldValidate: true });
+        } else {
+          appendLink(shortUrl);
+        }
         toast.show(t('lon_link_added', 'Link added to the private reply'), 'success');
       } catch {
         toast.show(
@@ -508,7 +515,7 @@ const LonLinkPanel: FC = () => {
         setLoading(false);
       }
     },
-    [source, medium, content, landingSlug, productSku, distributorId, appendLink]
+    [source, medium, content, landingSlug, productSku, distributorId, appendLink, form]
   );
 
   if (!open) {
@@ -591,7 +598,10 @@ const LonLinkPanel: FC = () => {
           disableForm={true}
           label={t('product', 'Product')}
           value={productSku}
-          onChange={(e) => setProductSku(e.target.value)}
+          onChange={(e) => {
+            setProductSku(e.target.value);
+            setDistributorId('');
+          }}
         >
           <option value="">{t('choose', 'Choose...')}</option>
           {(options?.products || []).map((p: any) => (
@@ -608,7 +618,11 @@ const LonLinkPanel: FC = () => {
           onChange={(e) => setDistributorId(e.target.value)}
         >
           <option value="">{t('choose', 'Choose...')}</option>
-          {(options?.sponsors || []).map((s: any) => (
+          {(options?.sponsors || [])
+            .filter((s: any) =>
+              productSku.startsWith('zz:') ? s.zinzino : s.amway !== false
+            )
+            .map((s: any) => (
             <option key={s.id} value={s.id}>
               {s.name}
             </option>
@@ -621,6 +635,18 @@ const LonLinkPanel: FC = () => {
         disabled={!productSku || !distributorId || loading !== false}
       >
         {t('fetch_purchase_link', 'Fetch purchase link')}
+      </Button>
+      <Button
+        type="button"
+        onClick={fetchLink('message')}
+        disabled={
+          !landingSlug || !productSku || !distributorId || loading !== false
+        }
+      >
+        {t(
+          'replace_with_full_message',
+          'Replace the reply with the full message (both links)'
+        )}
       </Button>
     </div>
   );

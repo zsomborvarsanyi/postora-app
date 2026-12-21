@@ -33,8 +33,7 @@ export class PublicCommentAutomationController {
   @Post('/lon/generate-link')
   async generateLonLink(@Body() body: GenerateLonLinkDto) {
     Sentry.metrics.count('public_api-request', 1);
-    const shortUrl = await this._lonLinkService.generateLink(body);
-    return { shortUrl };
+    return this._lonLinkService.generateLink(body);
   }
 
   @Get('/:integrationId/posts')

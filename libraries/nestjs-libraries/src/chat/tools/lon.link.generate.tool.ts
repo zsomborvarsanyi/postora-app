@@ -23,22 +23,23 @@ export class LonLinkGenerateTool implements AgentToolInterface {
       },
       description: `
 LON-specific (theluxuryofnature brand) helper, not relevant for other organizations. Mints a real, trackable short link from LON for either a landing page or a product purchase page.
+type "message" (needs landingSlug + productSku + distributorId) returns the complete ready-to-send private reply: greeting, landing link, purchase link and the checkout steps matching the product (Amway, Zinzino Premier Kit or Zinzino one-time). Put that "message" into privateReply as is.
 Use lonLinkOptions first to get valid "landingSlug"/"productSku"/"distributorId" values. The resulting short URL is meant to be dropped as plain text into a comment-automation rule's publicReply/privateReply (commentAutomationRuleUpsert) - each new video/post should get its own freshly generated link, never reuse one across posts.
 `,
       inputSchema: z.object({
-        type: z.enum(['landing', 'purchase']),
+        type: z.enum(['landing', 'purchase', 'message']),
         landingSlug: z
           .string()
           .optional()
-          .describe('Required when type is "landing" (from lonLinkOptions)'),
+          .describe('Required when type is "landing" or "message" (from lonLinkOptions)'),
         productSku: z
           .string()
           .optional()
-          .describe('Required when type is "purchase" (from lonLinkOptions)'),
+          .describe('Required when type is "purchase" or "message" (from lonLinkOptions)'),
         distributorId: z
           .number()
           .optional()
-          .describe('Required when type is "purchase" (sponsor id from lonLinkOptions)'),
+          .describe('Required when type is "purchase" or "message" (sponsor id from lonLinkOptions)'),
         source: z
           .string()
           .optional()
@@ -52,11 +53,10 @@ Use lonLinkOptions first to get valid "landingSlug"/"productSku"/"distributorId"
         label: z.string().optional().describe('Free-text internal label'),
       }),
       outputSchema: z.object({
-        output: z.object({ shortUrl: z.string() }),
+        output: z.object({ shortUrl: z.string(), message: z.string().optional() }),
       }),
       execute: async (inputData) => {
-        const shortUrl = await this._lonLinkService.generateLink(inputData);
-        return { output: { shortUrl } };
+        return { output: await this._lonLinkService.generateLink(inputData) };
       },
     });
   }

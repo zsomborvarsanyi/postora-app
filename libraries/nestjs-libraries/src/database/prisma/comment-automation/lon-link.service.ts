@@ -10,11 +10,11 @@ import { Injectable } from '@nestjs/common';
 export type LonLinkOptions = {
   landingPages: { slug: string; label: string }[];
   products: { sku: string; name: string; brand: string }[];
-  sponsors: { id: number; name: string }[];
+  sponsors: { id: number; name: string; amway?: boolean; zinzino?: boolean }[];
 };
 
 export type GenerateLonLinkParams = {
-  type: 'landing' | 'purchase';
+  type: 'landing' | 'purchase' | 'message';
   landingSlug?: string;
   productSku?: string;
   distributorId?: number;
@@ -48,7 +48,11 @@ export class LonLinkService {
     };
   }
 
-  async generateLink(params: GenerateLonLinkParams): Promise<string> {
+  // "message" returns the whole DM text (landing + purchase link + checkout steps)
+  // next to shortUrl; the wording lives on LON (includes/link_uzenet.php).
+  async generateLink(
+    params: GenerateLonLinkParams
+  ): Promise<{ shortUrl: string; message?: string }> {
     const response = await fetch(`${this.baseUrl}/backend/postora-generate-link.php`, {
       method: 'POST',
       headers: {
@@ -63,6 +67,6 @@ export class LonLinkService {
       throw new Error(data?.error || 'lon_generate_link_request_failed');
     }
 
-    return data.short_url;
+    return { shortUrl: data.short_url, message: data.message };
   }
 }
