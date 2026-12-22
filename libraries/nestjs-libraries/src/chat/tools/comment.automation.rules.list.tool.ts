@@ -55,6 +55,7 @@ A DIRECT_MESSAGE rule reacts to an inbound Messenger/Instagram DM and replies as
             triggers: z.array(z.string()),
             publicReply: z.array(z.string()),
             privateReply: z.array(z.string()),
+            lonLink: z.string().nullable().describe('Stored {{lon_link}} spec as JSON, if any'),
           })
         ),
       }),
@@ -80,6 +81,7 @@ A DIRECT_MESSAGE rule reacts to an inbound Messenger/Instagram DM and replies as
             triggers: parseJsonArray(rule.triggers),
             publicReply: parseJsonArray(rule.publicReply),
             privateReply: parseJsonArray(rule.privateReply),
+            lonLink: rule.lonLink,
           })),
         };
       },

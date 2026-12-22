@@ -17,6 +17,8 @@ export interface CommentRuleOnPublishValue {
   triggers: string[];
   publicReply?: string[];
   privateReply?: string[];
+  // not editable here; carried through so saving the post keeps a {{lon_link}} rule working
+  lonLink?: Record<string, unknown>;
 }
 
 // Variant A of comment automation: scheduling-time editor for the rule a
@@ -106,6 +108,7 @@ export const CommentRuleOnPublishEditor: FC<{
               ? undefined
               : splitVariants(publicReplyText),
           privateReply: splitVariants(privateReplyText),
+          lonLink: getValues()[name]?.lonLink,
         },
       },
     });

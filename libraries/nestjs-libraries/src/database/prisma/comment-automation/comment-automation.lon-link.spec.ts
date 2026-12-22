@@ -219,6 +219,13 @@ describe('CommentAutomationService - {{lon_link}} resolution', () => {
       await expect(
         service.upsertRule('org-1', 'integration-1', body({ lonLink: { type: 'landing' } }))
       ).rejects.toThrow();
+      await expect(
+        service.upsertRule(
+          'org-1',
+          'integration-1',
+          body({ lonLink: { ...spec, type: 'message' } })
+        )
+      ).rejects.toThrow();
       expect(upsertRule).not.toHaveBeenCalled();
     });
 

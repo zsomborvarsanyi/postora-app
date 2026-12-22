@@ -61,9 +61,17 @@ export class CommentAutomationService {
             )
           : body.lonLink;
 
-      if (!spec?.type || !spec?.fallback) {
+      // an incomplete spec would be refused by LON on every send and quietly live on the fallback forever
+      const needsLanding = spec?.type !== 'purchase';
+      const needsProduct = spec?.type !== 'landing';
+      if (
+        !spec?.type ||
+        !spec?.fallback ||
+        (needsLanding && !spec.landingSlug) ||
+        (needsProduct && (!spec.productSku || !spec.distributorId))
+      ) {
         throw new HttpException(
-          `A reply with ${LON_LINK_PLACEHOLDER} needs lonLink with a type and a fallback`,
+          `A reply with ${LON_LINK_PLACEHOLDER} needs lonLink with a type, its landingSlug and/or productSku + distributorId, and a fallback`,
           HttpStatus.BAD_REQUEST
         );
       }
@@ -151,7 +159,10 @@ export class CommentAutomationService {
     if (!texts.some((text) => text?.includes(LON_LINK_PLACEHOLDER))) {
       return texts;
     }
-    const link = await this.resolveLonLink(rule, integration, providerPostId);
+    // a fallback or LON text that itself contains the placeholder must not put it back
+    const link = (await this.resolveLonLink(rule, integration, providerPostId))
+      .split(LON_LINK_PLACEHOLDER)
+      .join('');
     return texts.map((text) => text?.split(LON_LINK_PLACEHOLDER).join(link) || null);
   }
 
