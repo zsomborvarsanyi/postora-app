@@ -30,6 +30,10 @@ export class MediaService {
     return this._mediaRepository.deleteMedia(org, id);
   }
 
+  getMediaByPath(org: string, path: string) {
+    return this._mediaRepository.getMediaByPath(org, path);
+  }
+
   getMediaById(id: string) {
     return this._mediaRepository.getMediaById(id);
   }

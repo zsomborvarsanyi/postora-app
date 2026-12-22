@@ -88,7 +88,7 @@ type BeadasMeta = {
   landingSlug?: string;
   szoveg: string;
   // the uploaded file: a sender that runs on the server reads it from the upload volume by this path
-  media: { id: string | null; path: string };
+  media: { id: string; path: string };
   helyiVideoId?: string;
   driveFileId?: string;
   szabaly: Szabaly | null;
@@ -148,7 +148,9 @@ export class VideoBeadasService {
 
   async bead(orgId: string, body: VideoBeadasDto) {
     // a retry that arrives while the first call is still creating posts must not create a second set
+    // the second lock is per brand: two videos submitted at once would otherwise pick the same free slot
     const zar = `video-beadas:${orgId}:${body.kulcs}`;
+    const markaZar = `video-beadas:${orgId}:marka:${body.marka}`;
     if (!(await ioRedis.set(zar, '1', 'EX', 600, 'NX'))) {
       throw new ConflictException(
         'Ezzel a kulccsal éppen fut egy beadás. Várj egy percet, és ismételd meg ugyanezzel a kulccsal: a kész választ kapod vissza.'
@@ -156,7 +158,20 @@ export class VideoBeadasService {
     }
 
     try {
-      return (await this.korabbiValasz(orgId, body.kulcs)) || (await this.ujBeadas(orgId, body));
+      const korabbi = await this.korabbiValasz(orgId, body.kulcs);
+      if (korabbi) {
+        return korabbi;
+      }
+      if (!(await ioRedis.set(markaZar, '1', 'EX', 600, 'NX'))) {
+        throw new ConflictException(
+          `A(z) "${body.marka}" márkára éppen fut egy másik beadás. Várj egy percet, és ismételd meg ugyanezzel a kulccsal.`
+        );
+      }
+      try {
+        return await this.ujBeadas(orgId, body);
+      } finally {
+        await ioRedis.del(markaZar);
+      }
     } finally {
       await ioRedis.del(zar);
     }
@@ -348,7 +363,7 @@ export class VideoBeadasService {
 
       const post = {
         integration: { id: integration.id },
-        value: [{ content: body.felirat, image: [{ id: media.id || makeId(10), path: media.path }] }],
+        value: [{ content: body.felirat, image: [{ id: media.id, path: media.path }] }],
         settings: {
           ...Object.fromEntries(
             Object.entries(csatorna.beallitasok || {}).map(([key, value]) => [
@@ -549,28 +564,22 @@ export class VideoBeadasService {
     }
   }
 
+  // The upload the video refers to, by media id or by its path. A URL without a Media row of this organization is
+  // refused, so the server only ever measures and publishes its own uploads.
   private async media(orgId: string, video: string) {
-    let path = video;
-    let id: string | null = null;
-    if (!/^https?:\/\//i.test(video)) {
-      const media = await this._mediaService.getMediaById(video);
-      if (!media || media.organizationId !== orgId || media.deletedAt) {
-        throw new BadRequestException(
-          `A "video" (${video}) nem létező média id. Töltsd fel a videót a POST /public/v1/upload végponton, és az ott kapott id-t vagy path-t add meg.`
-        );
-      }
-      path = media.path;
-      id = media.id;
-    } else if (!video.startsWith(process.env.FRONTEND_URL || '\0')) {
+    const media = /^https?:\/\//i.test(video)
+      ? await this._mediaService.getMediaByPath(orgId, video)
+      : await this._mediaService.getMediaById(video);
+
+    if (!media || media.organizationId !== orgId || media.deletedAt) {
       throw new BadRequestException(
-        'A "video" URL nem a Postora saját feltöltése. Töltsd fel a videót a POST /public/v1/upload (vagy /upload-from-url) végponton, és az ott kapott id-t vagy path-t add meg.'
+        `A "video" (${video}) nem a Postorába feltöltött média. Töltsd fel a videót a POST /public/v1/upload (vagy /upload-from-url) végponton, és az ott kapott id-t vagy path-t add meg.`
       );
     }
-
-    if (!/\.mp4$/i.test(path)) {
-      throw new BadRequestException(`A "video" nem mp4 fájl (${path}). Csak mp4 videó adható be.`);
+    if (!/\.mp4$/i.test(media.path)) {
+      throw new BadRequestException(`A "video" nem mp4 fájl (${media.path}). Csak mp4 videó adható be.`);
     }
-    return { id, path };
+    return { id: media.id, path: media.path };
   }
 
   private async measure(path: string) {

@@ -128,6 +128,7 @@ const makeService = (options: {
       generateLink,
     } as any,
     {
+      getMediaByPath: jest.fn().mockResolvedValue(null),
       getMediaById: jest.fn().mockResolvedValue({
         id: 'media-1',
         organizationId: 'org-1',
@@ -182,6 +183,14 @@ describe('VideoBeadasService', () => {
       ).rejects.toThrow(/"uzleti"/);
       expect(createPost).not.toHaveBeenCalled();
     });
+  });
+
+  it('refuses a video URL that is not an upload of this organization', async () => {
+    const { service, createPost } = makeService();
+    await expect(service.bead('org-1', body({ video: 'https://elsewhere.example.com/v.mp4' }))).rejects.toThrow(
+      /nem a Postorába feltöltött média/
+    );
+    expect(createPost).not.toHaveBeenCalled();
   });
 
   describe('platform checks', () => {
