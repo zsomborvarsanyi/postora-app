@@ -60,6 +60,34 @@ export class CommentAutomationActivity {
     );
   }
 
+  // v3: adds the commenter (stored on the processed comment, reported to LON
+  // as a lead). One object argument, unlike v1/v2, so a later optional field
+  // does not need yet another version.
+  @ActivityMethod()
+  async processIncomingCommentV3(args: {
+    integrationId: string;
+    providerCommentId: string;
+    commentText: string;
+    providerPostId?: string;
+    commenter?: { id?: string; name?: string; username?: string };
+  }) {
+    const integration = await this._integrationService.getIntegrationByIdOnly(
+      args.integrationId
+    );
+
+    if (!integration) {
+      return { skipped: true, reason: 'integration not found' };
+    }
+
+    return this._commentAutomationService.processIncomingComment(
+      integration,
+      args.providerCommentId,
+      args.commentText,
+      args.providerPostId,
+      args.commenter || {}
+    );
+  }
+
   @ActivityMethod()
   async processIncomingDirectMessage(
     integrationId: string,

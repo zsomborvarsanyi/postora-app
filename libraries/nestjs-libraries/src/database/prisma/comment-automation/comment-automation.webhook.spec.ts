@@ -91,6 +91,53 @@ describe('extractCommentEvents', () => {
     ]);
   });
 
+  it('extracts who commented: id, display name and handle', () => {
+    const payload = {
+      entry: [
+        {
+          id: 'ig-1',
+          changes: [
+            {
+              field: 'comments',
+              value: { id: 'c2', text: 'info', from: { id: 12345, username: 'teszt.elek' } },
+            },
+          ],
+        },
+      ],
+    };
+    expect(extractCommentEvents(payload)).toEqual([
+      {
+        pageOrIgId: 'ig-1',
+        providerCommentId: 'c2',
+        commentText: 'info',
+        commenterName: 'teszt.elek',
+        commenterId: '12345',
+        commenterUsername: 'teszt.elek',
+      },
+    ]);
+  });
+
+  it("drops the channel's own comment (from.id is the page/account the entry is keyed by)", () => {
+    const payload = {
+      entry: [
+        {
+          id: 'page-1',
+          changes: [
+            {
+              field: 'feed',
+              value: { item: 'comment', comment_id: 'c1', message: 'info', from: { id: 'page-1', name: 'Own Page' } },
+            },
+            {
+              field: 'feed',
+              value: { item: 'comment', comment_id: 'c2', message: 'info', from: { id: 'user-1', name: 'Teszt Elek' } },
+            },
+          ],
+        },
+      ],
+    };
+    expect(extractCommentEvents(payload).map((event) => event.providerCommentId)).toEqual(['c2']);
+  });
+
   it('extracts the post id from a Facebook feed comment event', () => {
     const payload = {
       entry: [

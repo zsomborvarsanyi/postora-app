@@ -40,6 +40,8 @@ export type ExtractedCommentEvent = {
   providerPostId?: string;
   commentText: string;
   commenterName?: string;
+  commenterId?: string;
+  commenterUsername?: string;
 };
 
 // Only extracts what's needed to find the integration and the comment text -
@@ -79,8 +81,19 @@ export function extractCommentEvents(payload: any): ExtractedCommentEvent[] {
         // fallback rather than guaranteed. Left undefined if neither is
         // present, so {name} in a reply template can be dropped cleanly.
         commenterName: change.value?.from?.name || change.value?.from?.username || undefined,
+        // The platform's own id of the commenter (page-scoped on Facebook,
+        // Instagram-scoped on Instagram) and the handle on its own, kept apart
+        // from commenterName so a lead can be told from a display name.
+        commenterId: change.value?.from?.id ? String(change.value.from.id) : undefined,
+        commenterUsername: change.value?.from?.username || undefined,
       }))
-      .filter((event: any) => !!event.providerCommentId);
+      // Meta also delivers the channel's OWN comments (including the public
+      // replies this feature posts) through the same field: those are not a
+      // commenter, and a reply that contains a trigger word must not re-trigger.
+      .filter(
+        (event: any) =>
+          !!event.providerCommentId && event.commenterId !== String(event.pageOrIgId)
+      );
   });
 }
 

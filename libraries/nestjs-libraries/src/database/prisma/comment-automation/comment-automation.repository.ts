@@ -125,7 +125,7 @@ export class CommentAutomationRepository {
             : []),
         ],
       },
-      select: { id: true },
+      select: { id: true, releaseURL: true },
     });
   }
 
@@ -255,6 +255,11 @@ export class CommentAutomationRepository {
     integrationId: string;
     providerCommentId: string;
     ruleId?: string | null;
+    commenterId?: string;
+    commenterName?: string;
+    commenterUsername?: string;
+    commentText?: string;
+    providerPostId?: string;
   }) {
     try {
       return await this._processedComments.model.processedComment.create({
@@ -275,6 +280,7 @@ export class CommentAutomationRepository {
       publicReplySentAt?: Date;
       privateReplySentAt?: Date;
       error?: string | null;
+      postId?: string;
     }
   ) {
     return this._processedComments.model.processedComment.update({

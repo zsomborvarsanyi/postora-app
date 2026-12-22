@@ -228,11 +228,22 @@ export class CommentAutomationService {
     integration: Integration,
     providerCommentId: string,
     commentText: string,
-    providerPostId?: string
+    providerPostId?: string,
+    commenter?: { id?: string; name?: string; username?: string }
   ) {
     const created = await this._commentAutomationRepository.createProcessedComment({
       integrationId: integration.id,
       providerCommentId,
+      // only the V3 workflow carries the commenter; older in-flight runs keep storing the bare dedup row
+      ...(commenter
+        ? {
+            commenterId: commenter.id,
+            commenterName: commenter.name,
+            commenterUsername: commenter.username,
+            commentText: commentText.slice(0, 500),
+            providerPostId,
+          }
+        : {}),
     });
 
     if (!created) {
@@ -295,14 +306,102 @@ export class CommentAutomationService {
       }
     }
 
+    const post = commenter
+      ? await this.findCommentedPost(integration, providerPostId)
+      : null;
+
     await this._commentAutomationRepository.updateProcessedComment(created.id, {
       ruleId: rule.id,
       publicReplySentAt,
       privateReplySentAt,
       error,
+      postId: post?.id,
     });
 
+    if (commenter?.id) {
+      await this.sendLonLead(rule, integration, {
+        commentId: providerCommentId,
+        commenterId: commenter.id,
+        commenterName: commenter.name,
+        commenterUsername: commenter.username,
+        commentText: commentText.slice(0, 500),
+        providerPostId,
+        post,
+        dmStatus: privateReplySentAt ? 'sent' : privateReplyText ? 'failed' : 'none',
+      });
+    }
+
     return { matched: true, ruleId: rule.id, error };
+  }
+
+  // Same lookup {{lon_link}} uses. Never throws: by now the replies are out, a lookup problem only costs the post id.
+  private async findCommentedPost(integration: Integration, providerPostId?: string) {
+    try {
+      return providerPostId
+        ? await this._commentAutomationRepository.findPostByProviderPostId(
+            integration.id,
+            providerPostId
+          )
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Reports a matched commenter to LON's CRM as an interested lead. A channel counts as LON's when the rule
+  // carries a lonLink spec or the integration is listed in LON_LEAD_INTEGRATION_IDS (comma separated).
+  // Never throws: the replies are already sent, LON being down only costs this one lead (logged, not retried).
+  private async sendLonLead(
+    rule: CommentAutomationRule,
+    integration: Integration,
+    comment: {
+      commentId: string;
+      commenterId: string;
+      commenterName?: string;
+      commenterUsername?: string;
+      commentText: string;
+      providerPostId?: string;
+      post: { id: string; releaseURL?: string | null } | null;
+      dmStatus: 'sent' | 'failed' | 'none';
+    }
+  ) {
+    const spec = this.parseLonLink(rule.lonLink);
+    const listed = (process.env.LON_LEAD_INTEGRATION_IDS || '')
+      .split(',')
+      .map((id) => id.trim())
+      .includes(integration.id);
+    if (!spec && !listed) {
+      return;
+    }
+
+    try {
+      let triggers: string[] = [];
+      try {
+        triggers = JSON.parse(rule.triggers);
+      } catch {}
+      const { post, ...rest } = comment;
+
+      await this._lonLinkService.sendCommentLead(
+        {
+          ...rest,
+          // "instagram-standalone" and "instagram" are the same platform for LON
+          platform: integration.providerIdentifier.split('-')[0],
+          keyword: triggers.join(', ').slice(0, 200),
+          ruleId: rule.id,
+          landingSlug: spec?.landingSlug,
+          productSku: spec?.productSku,
+          // same trust rule as {{lon_link}}: the stored postId only counts on a post-scoped rule
+          postId: post?.id || (rule.providerPostId && spec?.postId) || undefined,
+          postUrl: post?.releaseURL || undefined,
+          happenedAt: new Date().toISOString(),
+        },
+        3000
+      );
+    } catch (err: any) {
+      console.error(
+        `[comment-automation:lon-lead] rule ${rule.id} comment ${comment.commentId} was not reported to LON: ${err?.message || err}`
+      );
+    }
   }
 
   // Called once per inbound Instagram/Messenger direct message, mirroring
@@ -389,11 +488,19 @@ export class CommentAutomationService {
 
       if (!integration) continue;
 
+      // second net for the channel's own comments, where the commenter id is not the id the webhook entry is keyed by
+      if (event.commenterUsername && event.commenterUsername === integration.profile) continue;
+
       await this.triggerProcessing(
         integration.id,
         event.providerCommentId,
         event.commentText,
-        event.providerPostId
+        event.providerPostId,
+        {
+          id: event.commenterId,
+          name: event.commenterName,
+          username: event.commenterUsername,
+        }
       );
     }
 
@@ -421,23 +528,24 @@ export class CommentAutomationService {
   // workflow is rejected by Temporal itself - a second, free dedup layer on
   // top of the ProcessedComment unique constraint.
   //
-  // Starts commentAutomationWorkflowV2, not the original commentAutomationWorkflow:
-  // post-scoped rules needed one more argument (providerPostId), and per this
-  // project's workflow rule, an already-shipped workflow's activity
-  // parameters can never change - a new version instead of touching v1.
+  // Starts commentAutomationWorkflowV3: V2 added providerPostId, V3 adds the
+  // commenter. Per this project's workflow rule, an already-shipped workflow's
+  // activity parameters can never change - a new version each time, with the
+  // older ones left untouched for runs still in flight.
   async triggerProcessing(
     integrationId: string,
     providerCommentId: string,
     commentText: string,
-    providerPostId?: string
+    providerPostId?: string,
+    commenter?: { id?: string; name?: string; username?: string }
   ) {
     try {
       await this._temporalService.client
         .getRawClient()
-        ?.workflow.start('commentAutomationWorkflowV2', {
+        ?.workflow.start('commentAutomationWorkflowV3', {
           workflowId: `comment-automation-${integrationId}-${providerCommentId}`,
           taskQueue: 'main',
-          args: [{ integrationId, providerCommentId, commentText, providerPostId }],
+          args: [{ integrationId, providerCommentId, commentText, providerPostId, commenter }],
         });
     } catch (err) {
       // WorkflowExecutionAlreadyStartedError on a webhook retry is expected, not a failure
