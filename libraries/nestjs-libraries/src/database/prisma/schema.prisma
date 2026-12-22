@@ -664,6 +664,13 @@ model ProcessedComment {
   publicReplySentAt  DateTime?
   privateReplySentAt DateTime?
   error              String?
+  // Who commented, on what - filled by the V3 comment workflow; null on older rows and on direct messages.
+  commenterId        String?
+  commenterName      String?
+  commenterUsername  String?
+  commentText        String?
+  providerPostId     String?
+  postId             String?
   createdAt          DateTime               @default(now())
   integration        Integration            @relation(fields: [integrationId], references: [id])
   rule               CommentAutomationRule? @relation(fields: [ruleId], references: [id])

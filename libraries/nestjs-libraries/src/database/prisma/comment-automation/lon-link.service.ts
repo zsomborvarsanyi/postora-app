@@ -25,6 +25,26 @@ export type GenerateLonLinkParams = {
   label?: string;
 };
 
+// One matched comment, reported to LON's CRM as an interested lead (backend/postora-komment-lead.php).
+// LON dedups on platform + commentId, so sending the same comment twice is harmless.
+export type LonCommentLeadParams = {
+  platform: string;
+  commentId: string;
+  commenterId: string;
+  commenterName?: string;
+  commenterUsername?: string;
+  commentText: string;
+  keyword: string;
+  ruleId: string;
+  landingSlug?: string;
+  productSku?: string;
+  postId?: string;
+  providerPostId?: string;
+  postUrl?: string;
+  dmStatus: 'sent' | 'failed' | 'none';
+  happenedAt: string;
+};
+
 @Injectable()
 export class LonLinkService {
   private get baseUrl() {
@@ -70,5 +90,22 @@ export class LonLinkService {
     }
 
     return { shortUrl: data.short_url, message: data.message };
+  }
+
+  async sendCommentLead(params: LonCommentLeadParams, timeoutMs?: number): Promise<void> {
+    const response = await fetch(`${this.baseUrl}/backend/postora-komment-lead.php`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Api-Key': process.env.LON_API_KEY || '',
+      },
+      body: JSON.stringify(params),
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+    });
+    const data = await response.json();
+
+    if (!response.ok || !data?.ok) {
+      throw new Error(data?.error || 'lon_comment_lead_request_failed');
+    }
   }
 }
