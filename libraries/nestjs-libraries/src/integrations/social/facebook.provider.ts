@@ -352,7 +352,8 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       name,
       accessToken: access_token,
       refreshToken: access_token,
-      expiresIn: dayjs().add(59, 'days').unix() - dayjs().unix(),
+      // A Meta oldaltoken nem jár le; a 59 napos saját lejárat megújítás nélkül letiltotta a fiókot. Valódi visszavonást a 190-es API-hiba jelez.
+      expiresIn: dayjs().add(30, 'years').unix() - dayjs().unix(),
       picture: picture?.data?.url || '',
       username: '',
     };
