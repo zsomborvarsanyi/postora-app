@@ -634,6 +634,9 @@ model CommentAutomationRule {
   // platform spam signal. For a DIRECT_MESSAGE rule, publicReply is unused.
   publicReply       String?
   privateReply      String?
+  // JSON LonLinkSpecDto. Set when a reply contains the {{lon_link}} placeholder: the link is then minted per post at
+  // send time instead of being burned into the reply text.
+  lonLink           String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   deletedAt         DateTime?

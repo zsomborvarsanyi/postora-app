@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 
 // Thin, server-side-only proxy to LON's own link-generation API
 // (backend/postora-link-options.php / backend/postora-generate-link.php).
-// Authoring-time convenience ONLY: called from the authenticated rule-CRUD
-// controller when someone is filling in a rule, never from the live
-// comment-reply pipeline - that pipeline must stay independent of LON's
-// uptime. The resulting link is just inserted as plain text into a reply
-// field and saved like any other rule content.
+// Called from the authenticated rule-CRUD controller when someone is filling
+// in a rule (the link is then plain text in a reply field), and from the live
+// comment-reply pipeline for rules that use the {{lon_link}} placeholder -
+// there always with a timeout and the rule's stored fallback, so a reply
+// never depends on LON's uptime.
 export type LonLinkOptions = {
   landingPages: { slug: string; label: string }[];
   products: { sku: string; name: string; brand: string }[];
@@ -51,7 +51,8 @@ export class LonLinkService {
   // "message" returns the whole DM text (landing + purchase link + checkout steps)
   // next to shortUrl; the wording lives on LON (includes/link_uzenet.php).
   async generateLink(
-    params: GenerateLonLinkParams
+    params: GenerateLonLinkParams,
+    timeoutMs?: number
   ): Promise<{ shortUrl: string; message?: string }> {
     const response = await fetch(`${this.baseUrl}/backend/postora-generate-link.php`, {
       method: 'POST',
@@ -60,6 +61,7 @@ export class LonLinkService {
         'X-Api-Key': process.env.LON_API_KEY || '',
       },
       body: JSON.stringify(params),
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     });
     const data = await response.json();
 

@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { TemporalService } from 'nestjs-temporal-core';
 import { CommentAutomationRepository } from '@gitroom/nestjs-libraries/database/prisma/comment-automation/comment-automation.repository';
 import { CommentAutomationRuleDto } from '@gitroom/nestjs-libraries/dtos/comment-automation/comment-automation.dto';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
-import { Integration } from '@prisma/client';
+import { LonLinkService } from '@gitroom/nestjs-libraries/database/prisma/comment-automation/lon-link.service';
+import { CommentAutomationRule, Integration } from '@prisma/client';
 import {
   matchComment,
   MatchableRule,
@@ -19,14 +20,21 @@ import {
 
 export { matchComment, MatchableRule };
 
+const LON_LINK_PLACEHOLDER = '{{lon_link}}';
+
 @Injectable()
 export class CommentAutomationService {
   constructor(
     private _commentAutomationRepository: CommentAutomationRepository,
     private _integrationManager: IntegrationManager,
     private _integrationService: IntegrationService,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _lonLinkService: LonLinkService
   ) {}
+
+  // shortcut: in-process and unbounded per (rule, post) until the cap, fine for one container; LON returns the same
+  // code for the same parameters anyway, so a miss only costs a request
+  private _lonLinkCache = new Map<string, string>();
 
   getRules(orgId: string, integrationId: string) {
     return this._commentAutomationRepository.getRules(orgId, integrationId);
@@ -39,8 +47,112 @@ export class CommentAutomationService {
     );
   }
 
-  upsertRule(orgId: string, integrationId: string, body: CommentAutomationRuleDto) {
+  async upsertRule(orgId: string, integrationId: string, body: CommentAutomationRuleDto) {
+    const usesLonLink = [...(body.publicReply || []), ...(body.privateReply || [])].some(
+      (text) => text?.includes(LON_LINK_PLACEHOLDER)
+    );
+
+    if (usesLonLink) {
+      // an update that omits lonLink keeps the stored spec, so that one counts
+      const spec =
+        body.lonLink === undefined && body.id
+          ? this.parseLonLink(
+              (await this._commentAutomationRepository.getRule(orgId, body.id))?.lonLink
+            )
+          : body.lonLink;
+
+      if (!spec?.type || !spec?.fallback) {
+        throw new HttpException(
+          `A reply with ${LON_LINK_PLACEHOLDER} needs lonLink with a type and a fallback`,
+          HttpStatus.BAD_REQUEST
+        );
+      }
+    }
+
     return this._commentAutomationRepository.upsertRule(orgId, integrationId, body);
+  }
+
+  private parseLonLink(stored: string | null | undefined) {
+    try {
+      return JSON.parse(stored || 'null');
+    } catch {
+      return null;
+    }
+  }
+
+  // What {{lon_link}} becomes for this rule on this post. Never throws: a failed DM is not retried, so any problem
+  // on the LON side degrades to the rule's stored fallback.
+  private async resolveLonLink(
+    rule: CommentAutomationRule,
+    integration: Integration,
+    providerPostId?: string
+  ): Promise<string> {
+    const spec = this.parseLonLink(rule.lonLink);
+    if (!spec) {
+      console.error(`[comment-automation:lon-link] rule ${rule.id} has the placeholder but no lonLink spec`);
+      return '';
+    }
+    const { fallback, postId, ...params } = spec;
+
+    try {
+      const post = providerPostId
+        ? await this._commentAutomationRepository.findPostByProviderPostId(
+            integration.id,
+            providerPostId
+          )
+        : null;
+      // the stored postId is only trusted on a post-scoped rule (a rule copied to another channel is channel-wide)
+      const content =
+        post?.id ||
+        (rule.providerPostId && postId) ||
+        `ext-${providerPostId || 'unknown'}`;
+
+      const cacheKey = `${rule.id}|${content}|${rule.lonLink}`;
+      const cached = this._lonLinkCache.get(cacheKey);
+      if (cached) {
+        return cached;
+      }
+
+      const link = await this._lonLinkService.generateLink(
+        {
+          ...params,
+          // "instagram-standalone" and "instagram" are the same platform for attribution
+          source: integration.providerIdentifier.split('-')[0],
+          // LON whitelists utm_medium; "komment" is its existing value for comment-triggered links
+          medium: 'komment',
+          content,
+        },
+        3000
+      );
+      const value = link.message || link.shortUrl;
+      if (!value) {
+        throw new Error('empty LON response');
+      }
+
+      if (this._lonLinkCache.size >= 1000) {
+        this._lonLinkCache.clear();
+      }
+      this._lonLinkCache.set(cacheKey, value);
+      return value;
+    } catch (err: any) {
+      console.error(
+        `[comment-automation:lon-link] rule ${rule.id} providerPostId=${providerPostId} fell back to the stored link: ${err?.message || err}`
+      );
+      return fallback || '';
+    }
+  }
+
+  private async applyLonLink(
+    texts: (string | null)[],
+    rule: CommentAutomationRule,
+    integration: Integration,
+    providerPostId?: string
+  ) {
+    if (!texts.some((text) => text?.includes(LON_LINK_PLACEHOLDER))) {
+      return texts;
+    }
+    const link = await this.resolveLonLink(rule, integration, providerPostId);
+    return texts.map((text) => text?.split(LON_LINK_PLACEHOLDER).join(link) || null);
   }
 
   findRuleByProviderPost(integrationId: string, providerPostId: string) {
@@ -121,7 +233,7 @@ export class CommentAutomationService {
       'COMMENT',
       providerPostId
     );
-    const rule = matchComment(rules, commentText);
+    const rule = matchComment(rules, commentText) as CommentAutomationRule | null;
 
     if (!rule) {
       await this._commentAutomationRepository.updateProcessedComment(created.id, {});
@@ -142,8 +254,15 @@ export class CommentAutomationService {
     // activity parameters). applyNamePlaceholder(..., undefined) still runs
     // so a stray {name} in a template degrades to "no name" instead of
     // leaking the literal placeholder text into a sent reply.
-    const publicReplyText = applyNamePlaceholder(pickReplyVariant(rule.publicReply) || '', undefined) || null;
-    const privateReplyText = applyNamePlaceholder(pickReplyVariant(rule.privateReply) || '', undefined) || null;
+    const [publicReplyText, privateReplyText] = await this.applyLonLink(
+      [
+        applyNamePlaceholder(pickReplyVariant(rule.publicReply) || '', undefined) || null,
+        applyNamePlaceholder(pickReplyVariant(rule.privateReply) || '', undefined) || null,
+      ],
+      rule,
+      integration,
+      providerPostId
+    );
 
     if (publicReplyText && provider.replyToComment) {
       try {
@@ -199,7 +318,7 @@ export class CommentAutomationService {
       integration.id,
       'DIRECT_MESSAGE'
     );
-    const rule = matchComment(rules, messageText);
+    const rule = matchComment(rules, messageText) as CommentAutomationRule | null;
 
     if (!rule) {
       await this._commentAutomationRepository.updateProcessedComment(created.id, {});
@@ -215,7 +334,12 @@ export class CommentAutomationService {
     // Messenger/Instagram DM webhook events never carry a sender name (see
     // extractDirectMessageEvents) - always undefined here, same safety net
     // as the comment path above.
-    const replyText = applyNamePlaceholder(pickReplyVariant(rule.privateReply) || '', undefined) || null;
+    // no post behind a direct message, so the link is only told apart by platform here
+    const [replyText] = await this.applyLonLink(
+      [applyNamePlaceholder(pickReplyVariant(rule.privateReply) || '', undefined) || null],
+      rule,
+      integration
+    );
 
     if (replyText && provider.sendDirectMessage) {
       try {

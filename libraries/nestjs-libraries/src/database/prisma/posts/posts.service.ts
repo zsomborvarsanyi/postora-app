@@ -151,6 +151,10 @@ export class PostsService {
           triggers: commentRule.triggers,
           publicReply: commentRule.publicReply,
           privateReply: commentRule.privateReply,
+          // the webhook's post id can differ from the releaseId (Facebook Reels), so the rule carries its own post id
+          lonLink: commentRule.lonLink
+            ? { ...commentRule.lonLink, postId: post.id }
+            : undefined,
         }
       );
 

@@ -9,8 +9,42 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { CommentMatchType, RuleTriggerSource } from '@prisma/client';
+
+// What a literal {{lon_link}} in a reply is replaced with when the rule fires: a LON link minted for the post the
+// comment arrived on (source = platform, content = Postora post id), so clicks can be told apart per video and per
+// platform. type "message" expands to LON's whole DM text, the other two to the short URL.
+export class LonLinkSpecDto {
+  @IsIn(['landing', 'purchase', 'message'])
+  @IsDefined()
+  type: 'landing' | 'purchase' | 'message';
+
+  @IsString()
+  @IsOptional()
+  landingSlug?: string;
+
+  @IsString()
+  @IsOptional()
+  productSku?: string;
+
+  @IsInt()
+  @IsOptional()
+  distributorId?: number;
+
+  // Sent in place of {{lon_link}} when LON errors or is slow - a failed DM is never retried.
+  @IsString()
+  @IsDefined()
+  @MaxLength(1000)
+  fallback: string;
+
+  // Postora post id, filled in by the publish hook for a post-scoped rule; not meant for callers.
+  @IsString()
+  @IsOptional()
+  postId?: string;
+}
 
 export class CommentAutomationRuleDto {
   @IsString()
@@ -70,6 +104,12 @@ export class CommentAutomationRuleDto {
   @IsOptional()
   @MaxLength(1000, { each: true })
   privateReply?: string[];
+
+  // Required when a reply contains {{lon_link}}. On update: omit to keep the stored one, null to clear it.
+  @IsOptional()
+  @Type(() => LonLinkSpecDto)
+  @ValidateNested()
+  lonLink?: LonLinkSpecDto | null;
 }
 
 // Trimmed version of CommentAutomationRuleDto for scheduling-time editing,
@@ -106,6 +146,12 @@ export class CommentRuleOnPublishDto {
   @IsOptional()
   @MaxLength(1000, { each: true })
   privateReply?: string[];
+
+  // Required when a reply contains {{lon_link}}. On update: omit to keep the stored one, null to clear it.
+  @IsOptional()
+  @Type(() => LonLinkSpecDto)
+  @ValidateNested()
+  lonLink?: LonLinkSpecDto | null;
 }
 
 export class ReorderCommentAutomationRulesDto {

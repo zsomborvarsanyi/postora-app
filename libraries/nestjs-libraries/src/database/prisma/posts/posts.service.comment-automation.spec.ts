@@ -112,6 +112,37 @@ describe('PostsService - comment-automation activation on publish', () => {
     );
   });
 
+  it('hands the lonLink spec to the rule together with this post\'s own id', async () => {
+    const postRow = basePost({
+      settings: JSON.stringify({
+        __type: 'facebook',
+        commentRule: {
+          triggerSource: 'COMMENT',
+          matchType: 'CONTAINS',
+          triggers: ['price'],
+          privateReply: ['{{lon_link}}'],
+          lonLink: { type: 'landing', landingSlug: 'kreatin', fallback: 'https://example.com/l/x' },
+        },
+      }),
+    });
+    const { service, upsertRule } = makeService(postRow);
+
+    await service.updatePost('post-1', 'provider-post-1', 'https://x/1');
+
+    expect(upsertRule).toHaveBeenCalledWith(
+      'org-1',
+      'integration-1',
+      expect.objectContaining({
+        lonLink: {
+          type: 'landing',
+          landingSlug: 'kreatin',
+          fallback: 'https://example.com/l/x',
+          postId: 'post-1',
+        },
+      })
+    );
+  });
+
   it('is idempotent across retries: a second activation for the same (integrationId, providerPostId) updates the existing rule instead of creating a duplicate', async () => {
     const postRow = basePost();
     const { service, findRuleByProviderPost, upsertRule } = makeService(postRow);

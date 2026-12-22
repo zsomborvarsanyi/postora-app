@@ -28,6 +28,7 @@ triggerSource COMMENT reacts to a comment under a post: publicReply is posted as
 providerPostId scopes the rule to one specific post (get it from commentAutomationPostsList's "releaseId") - omit it for the default, whole-channel behavior. A post-specific rule always wins over a channel-wide rule on the same channel for the same comment.
 matchType CONTAINS: the comment/message contains any of the "triggers" phrases anywhere in the text. EXACT: the whole comment/message has to be literally just one of the "triggers" phrases, nothing else. REGEX: pass exactly one pattern in "triggers" (only the first entry is used).
 publicReply/privateReply can hold several wording variants; one is picked at random each time the rule fires, so repeated matches don't all get identical wording. A literal "{name}" placeholder in a reply is replaced with the commenter's name when known, or dropped otherwise.
+LON only: instead of pasting a lonLinkGenerate link into a reply, write the literal "{{lon_link}}" in the reply and pass "lonLink". The link is then minted when the rule fires, separately for every post and platform, so clicks are measurable per video. With lonLink.type "message" the placeholder becomes LON's whole DM text, so privateReply can be just "{{lon_link}}".
 `,
       inputSchema: z.object({
         integrationId: z
@@ -68,6 +69,23 @@ publicReply/privateReply can hold several wording variants; one is picked at ran
           .max(10)
           .optional()
           .describe('Private/DM reply wording variants'),
+        lonLink: z
+          .object({
+            type: z.enum(['landing', 'purchase', 'message']),
+            landingSlug: z.string().optional(),
+            productSku: z.string().optional(),
+            distributorId: z.number().optional(),
+            fallback: z
+              .string()
+              .max(1000)
+              .describe(
+                'Sent in place of {{lon_link}} if LON does not answer: a ready link (or for type "message" the full text) from lonLinkGenerate'
+              ),
+          })
+          .optional()
+          .describe(
+            'Required when a reply contains {{lon_link}}; same values as lonLinkGenerate (from lonLinkOptions). Omit on update to keep the stored one.'
+          ),
       }),
       outputSchema: z.object({
         output: z.object({
@@ -92,6 +110,7 @@ publicReply/privateReply can hold several wording variants; one is picked at ran
             triggers: inputData.triggers,
             publicReply: inputData.publicReply,
             privateReply: inputData.privateReply,
+            lonLink: inputData.lonLink,
           }
         );
 

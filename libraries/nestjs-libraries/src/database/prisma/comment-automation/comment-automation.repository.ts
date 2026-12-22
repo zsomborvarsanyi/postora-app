@@ -103,6 +103,32 @@ export class CommentAutomationRepository {
     });
   }
 
+  getRule(orgId: string, ruleId: string) {
+    return this._rules.model.commentAutomationRule.findFirst({
+      where: { id: ruleId, organizationId: orgId, deletedAt: null },
+    });
+  }
+
+  // The Postora post a comment webhook's post id belongs to, in either id shape (see postIdCandidates).
+  findPostByProviderPostId(integrationId: string, providerPostId: string) {
+    const candidates = postIdCandidates(providerPostId);
+    if (!candidates.exact.length) {
+      return null;
+    }
+    return this._posts.model.post.findFirst({
+      where: {
+        integrationId,
+        OR: [
+          { releaseId: { in: candidates.exact } },
+          ...(candidates.suffix
+            ? [{ releaseId: { endsWith: candidates.suffix } }]
+            : []),
+        ],
+      },
+      select: { id: true },
+    });
+  }
+
   async upsertRule(
     orgId: string,
     integrationId: string,
@@ -121,6 +147,13 @@ export class CommentAutomationRepository {
           privateReply: body.privateReply
             ? JSON.stringify(body.privateReply)
             : null,
+          // undefined keeps the stored spec: the dashboard editor saves without this field
+          lonLink:
+            body.lonLink === undefined
+              ? undefined
+              : body.lonLink
+              ? JSON.stringify(body.lonLink)
+              : null,
         },
       });
     }
@@ -143,6 +176,7 @@ export class CommentAutomationRepository {
         privateReply: body.privateReply
           ? JSON.stringify(body.privateReply)
           : null,
+        lonLink: body.lonLink ? JSON.stringify(body.lonLink) : null,
       },
     });
   }
@@ -166,6 +200,7 @@ export class CommentAutomationRepository {
       | 'triggers'
       | 'publicReply'
       | 'privateReply'
+      | 'lonLink'
     >[]
   ) {
     const total = await this._rules.model.commentAutomationRule.count({
@@ -183,6 +218,7 @@ export class CommentAutomationRepository {
         triggers: rule.triggers,
         publicReply: rule.publicReply,
         privateReply: rule.privateReply,
+        lonLink: rule.lonLink,
       })),
     });
   }
