@@ -814,6 +814,37 @@ export class PostsRepository {
     );
   }
 
+  // Main posts whose stored settings JSON contains the fragment, e.g. a key written into the settings at creation.
+  getPostsBySettingsFragment(orgId: string, fragment: string) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        deletedAt: null,
+        parentPostId: null,
+        settings: { contains: fragment },
+      },
+      include: { integration: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  getPublishDatesForIntegrations(
+    orgId: string,
+    integrationIds: string[],
+    from: Date
+  ) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        integrationId: { in: integrationIds },
+        deletedAt: null,
+        parentPostId: null,
+        publishDate: { gte: from },
+      },
+      select: { publishDate: true },
+    });
+  }
+
   async getComments(postId: string) {
     return this._comments.model.comments.findMany({
       where: {

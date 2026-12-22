@@ -123,6 +123,15 @@ export interface ISocialMediaIntegration {
     postSettings: Record<string, any>
   ): Promise<string | null>;
 
+  // Limits the platform enforces on a video only at publish time (the publish then fails). Lets a caller that knows the
+  // video's length and size leave the channel out up front. A missing field means no limit; providers without such
+  // limits simply don't implement it.
+  videoLimits?(integration: Integration): Promise<{
+    minDurationSeconds?: number;
+    maxDurationSeconds?: number;
+    vertical?: boolean;
+  }>;
+
   privateReply?(
     integration: Integration,
     commentId: string,

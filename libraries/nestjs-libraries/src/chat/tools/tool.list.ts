@@ -18,6 +18,7 @@ import { CommentAutomationRuleReorderTool } from '@gitroom/nestjs-libraries/chat
 import { CommentAutomationRuleCopyTool } from '@gitroom/nestjs-libraries/chat/tools/comment.automation.rule.copy.tool';
 import { LonLinkOptionsTool } from '@gitroom/nestjs-libraries/chat/tools/lon.link.options.tool';
 import { LonLinkGenerateTool } from '@gitroom/nestjs-libraries/chat/tools/lon.link.generate.tool';
+import { VideoBeadasTool } from '@gitroom/nestjs-libraries/chat/tools/video.beadas.tool';
 
 export const toolList = [
   IntegrationListTool,
@@ -40,4 +41,5 @@ export const toolList = [
   CommentAutomationRuleCopyTool,
   LonLinkOptionsTool,
   LonLinkGenerateTool,
+  VideoBeadasTool,
 ];

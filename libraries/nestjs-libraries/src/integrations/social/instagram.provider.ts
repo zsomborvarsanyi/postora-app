@@ -55,6 +55,11 @@ export class InstagramProvider
     return 2200;
   }
 
+  // a video is published as a Reel: 3 seconds to 15 minutes through the Graph API
+  async videoLimits() {
+    return { minDurationSeconds: 3, maxDurationSeconds: 900 };
+  }
+
   override async checkValidity(
     [firstPost]: Array<ValidityMedia[]>,
     settings: any

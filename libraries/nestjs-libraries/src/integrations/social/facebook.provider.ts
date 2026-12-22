@@ -73,6 +73,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }
   dto = FacebookDto;
 
+  // an mp4 goes out through /video_reels (see post()), which enforces the Reels media spec
+  async videoLimits() {
+    return { minDurationSeconds: 3, maxDurationSeconds: 90, vertical: true };
+  }
+
   override async checkValidity(
     [firstPost]: Array<ValidityMedia[]>,
     settings: any

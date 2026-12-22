@@ -495,6 +495,12 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  // the per-account maximum TikTok otherwise only reports at publish time (duration_check_failed)
+  async videoLimits(integration: Integration) {
+    const { maxDurationSeconds } = await this.creatorInfo(integration.token);
+    return maxDurationSeconds ? { maxDurationSeconds } : {};
+  }
+
   /**
    * Kept for callers that only need the duration. Delegates so the request
    * shape lives in one place.

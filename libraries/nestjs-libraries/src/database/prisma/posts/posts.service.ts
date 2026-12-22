@@ -1454,6 +1454,22 @@ export class PostsService {
     return date.clone().add(num, 'minutes').format('YYYY-MM-DDTHH:mm:00');
   }
 
+  getPostsBySettingsFragment(orgId: string, fragment: string) {
+    return this._postRepository.getPostsBySettingsFragment(orgId, fragment);
+  }
+
+  getPublishDatesForIntegrations(
+    orgId: string,
+    integrationIds: string[],
+    from: Date
+  ) {
+    return this._postRepository.getPublishDatesForIntegrations(
+      orgId,
+      integrationIds,
+      from
+    );
+  }
+
   getComments(postId: string) {
     return this._postRepository.getComments(postId);
   }
