@@ -26,7 +26,7 @@ jest.mock('@gitroom/nestjs-libraries/redis/redis.service', () => {
   };
 });
 
-import { kovetkezoSav, VideoBeadasService, videoKorlatSertes } from './video-beadas.service';
+import { kovetkezoSav, linkJelolo, VideoBeadasService, videoKorlatSertes } from './video-beadas.service';
 import { probeMp4 } from '@gitroom/nestjs-libraries/upload/mp4.probe';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 
@@ -298,18 +298,60 @@ describe('VideoBeadasService', () => {
       expect(rule.privateReply[0]).toContain('{{lon_link}}');
     });
 
-    it('account-level termek creates no rule, only checks that a live one answers the keyword', async () => {
-      const live = { id: 'r', active: true, providerPostId: null, triggerSource: 'COMMENT', matchType: 'CONTAINS', triggers: '["erdekel"]' };
+    it('account-level termek without a link in the DM creates no rule and says the video is not attributable', async () => {
+      const live = { id: 'r', active: true, providerPostId: null, triggerSource: 'COMMENT', matchType: 'CONTAINS', triggers: '["erdekel"]', publicReply: '["Írj Facebookon"]', privateReply: '[]' };
       const withRule = makeService({ rules: [live] });
       const ok = await withRule.service.bead('org-1', body({ marka: 'vzs_hu', termek: 'uzleti', landingSlug: undefined, felirat: 'Írd: érdekel' }));
       expect(row(ok, 'instagram').szabaly).toEqual({ sablon: 'fiok', kulcsszo: 'érdekel', hatokor: 'fiok', el: true });
-      expect(ok.figyelmeztetesek).toEqual([]);
+      expect(ok.figyelmeztetesek).toEqual([expect.stringContaining('nincs link')]);
       expect(JSON.parse(withRule.posts[0].settings).commentRule).toBeUndefined();
 
       const without = makeService({ rules: [{ ...live, active: false }] });
       const warned = await without.service.bead('org-1', body({ marka: 'vzs_hu', termek: 'uzleti', landingSlug: undefined, felirat: 'no keyword' }));
       expect(row(warned, 'instagram').szabaly.el).toBe(false);
       expect(warned.figyelmeztetesek).toHaveLength(2);
+    });
+
+    it('account-level termek with a link: the post gets a copy of the live rule with the video id on the link', async () => {
+      const live = {
+        id: 'r', active: true, providerPostId: null, triggerSource: 'COMMENT', matchType: 'CONTAINS',
+        triggers: '["erdekel","érdekle"]', publicReply: '["Ment a DM"]',
+        privateReply: '["Itt a link 👉 https://example.com/business-dm Írj, ha kérdés van","B https://example.com/x?a=1."]',
+      };
+      const { service, posts, generateLink } = makeService({ rules: [live] });
+      const call = body({ marka: 'vzs_hu', termek: 'uzleti', landingSlug: undefined, felirat: 'Írd: érdekel' });
+      const answer = await service.bead('org-1', call);
+      const rule = JSON.parse(posts[0].settings).commentRule;
+      const utm = `utm_source=instagram&utm_medium=komment&utm_content=${answer.csoport}`;
+
+      expect(row(answer, 'instagram').szabaly).toEqual({ sablon: 'fiok-masolat', kulcsszo: 'érdekel', hatokor: 'poszt', el: true });
+      expect(answer.figyelmeztetesek).toEqual([]);
+      expect(rule).toEqual({
+        triggerSource: 'COMMENT',
+        matchType: 'CONTAINS',
+        triggers: ['erdekel', 'érdekle'],
+        publicReply: ['Ment a DM'],
+        privateReply: [
+          `Itt a link 👉 https://example.com/business-dm?${utm} Írj, ha kérdés van`,
+          `B https://example.com/x?a=1&${utm}.`,
+        ],
+      });
+      // no lonLink: the commenter must not be reported to LON, and nothing is asked from LON
+      expect(generateLink).not.toHaveBeenCalled();
+      expect(await service.bead('org-1', call)).toEqual(answer);
+
+      const long = makeService({ rules: [{ ...live, privateReply: JSON.stringify(['https://example.com/a ' + 'x'.repeat(960)]) }] });
+      const tooLong = await long.service.bead('org-1', call);
+      expect(JSON.parse(long.posts[0].settings).commentRule).toBeUndefined();
+      expect(tooLong.figyelmeztetesek).toEqual([expect.stringContaining('túl hosszú')]);
+    });
+
+    it('linkJelolo keeps the anchor, the trailing punctuation and a link that is already tagged', () => {
+      expect(linkJelolo('a https://e.com/p#top, b', 'facebook', 'G1')).toBe(
+        'a https://e.com/p?utm_source=facebook&utm_medium=komment&utm_content=G1#top, b'
+      );
+      expect(linkJelolo('https://e.com/?utm_content=sajat', 'facebook', 'G1')).toBe('https://e.com/?utm_content=sajat');
+      expect(linkJelolo('nincs link', 'facebook', 'G1')).toBe('nincs link');
     });
 
     it('a draft-only brand stores drafts, reports them as such, and stays idempotent', async () => {

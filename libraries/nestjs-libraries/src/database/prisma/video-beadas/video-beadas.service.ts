@@ -38,7 +38,8 @@ type Koteg = {
   // daily publish slot, "HH:mm" in UTC
   idosav?: string;
   csatornak: Csatorna[];
-  // termek value -> keyword of the account-level rule that has to be live for it (the rule is only checked)
+  // termek value -> keyword of the account-level rule that has to be live for it; the post gets a copy of that rule
+  // with the video's id on its links
   fiokKulcsszo?: Record<string, string>;
   // the brand's products get a post-scoped {{lon_link}} rule
   lonLink?: boolean;
@@ -75,9 +76,33 @@ type Szabaly = {
   sablon: string;
   kulcsszo: string;
   hatokor: 'poszt' | 'fiok';
-  // account-level only: whether a live rule answers the keyword right now
+  // account-level keyword only: whether a live rule answers the keyword right now
   el?: boolean;
 };
+
+// The variants of a stored reply; a plain string is one variant, like pickReplyVariant reads it.
+const valtozatok = (stored: string | null | undefined): string[] => {
+  if (!stored) return [];
+  try {
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string' && v) : [stored];
+  } catch {
+    return [stored];
+  }
+};
+
+// Adds the video's utm parameters to every link of a reply, so the landing page can store which video sent the
+// visitor. A link that already carries utm_content is left alone.
+export const linkJelolo = (text: string, platform: string, csoport: string) =>
+  text.replace(/https?:\/\/[^\s<>"']+/g, (raw) => {
+    const veg = raw.match(/[.,;:!?)\]]+$/)?.[0] || '';
+    const url = raw.slice(0, raw.length - veg.length);
+    if (/[?&]utm_content=/.test(url)) return raw;
+    const kettoskereszt = url.indexOf('#');
+    const alap = kettoskereszt < 0 ? url : url.slice(0, kettoskereszt);
+    const horgony = kettoskereszt < 0 ? '' : url.slice(kettoskereszt);
+    return `${alap}${alap.includes('?') ? '&' : '?'}utm_source=${platform}&utm_medium=komment&utm_content=${csoport}${horgony}${veg}`;
+  });
 type Kihagyva = { platform: string; fiok: string; allapot: 'kihagyva'; ok: string };
 
 // Stored as settings.beadas on every post of one submission. Post.group stays per post (deleting or editing by group
@@ -351,15 +376,40 @@ export class VideoBeadasService {
           };
         } else {
           const rules = await this._commentAutomationService.getRules(orgId, integration.id);
-          const el = !!matchComment(
+          const elo = matchComment(
             rules.filter((r) => r.active && !r.providerPostId && r.triggerSource === 'COMMENT'),
             fiokKulcsszo!
           );
-          szabaly = { sablon: 'fiok', kulcsszo: fiokKulcsszo!, hatokor: 'fiok', el };
-          if (!el) {
+          szabaly = { sablon: 'fiok', kulcsszo: fiokKulcsszo!, hatokor: 'fiok', el: !!elo };
+          if (!elo) {
             figyelmeztetesek.push(
               `${label.platform}/${label.fiok}: nincs élő fiókszintű komment-szabály a(z) "${fiokKulcsszo}" kulcsszóra, a kommentekre nem megy válasz, amíg nincs beállítva.`
             );
+          } else {
+            // The post gets its own copy of the account rule, same wording, with the video's id on the DM's links.
+            // A post rule is matched before the account one, so the comment still gets one answer.
+            const eredeti = valtozatok(elo.privateReply);
+            const privateReply = eredeti.map((text) => linkJelolo(text, csatorna.platform, csoport));
+            const triggers = valtozatok(elo.triggers);
+            if (privateReply.join() === eredeti.join()) {
+              figyelmeztetesek.push(
+                `${label.platform}/${label.fiok}: a(z) "${fiokKulcsszo}" fiókszintű szabály privát válaszában nincs link, ezért ennek a videónak az érdeklődői nem köthetők a videóhoz.`
+              );
+            } else if (privateReply.some((text) => text.length > 1000) || triggers.length > 50) {
+              // over the rule limits the whole channel would be refused; the account rule answers instead
+              figyelmeztetesek.push(
+                `${label.platform}/${label.fiok}: a fiókszintű szabály a videó-azonosítóval túl hosszú lenne, a videó az általános linkkel megy (nem köthető a videóhoz).`
+              );
+            } else {
+              szabaly = { sablon: 'fiok-masolat', kulcsszo: fiokKulcsszo!, hatokor: 'poszt', el: true };
+              commentRule = {
+                triggerSource: 'COMMENT',
+                matchType: elo.matchType,
+                triggers,
+                publicReply: valtozatok(elo.publicReply),
+                privateReply,
+              };
+            }
           }
         }
       }
