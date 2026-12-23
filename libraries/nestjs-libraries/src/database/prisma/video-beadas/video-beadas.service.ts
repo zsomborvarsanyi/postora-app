@@ -42,6 +42,8 @@ type Koteg = {
   fiokKulcsszo?: Record<string, string>;
   // the brand's products get a post-scoped {{lon_link}} rule
   lonLink?: boolean;
+  // posts are stored as drafts: Postora publishes nothing, the file only goes out for manual posting
+  piszkozat?: boolean;
 };
 
 type Sablon = { publicReply: string[]; privateReply: string[] };
@@ -95,6 +97,7 @@ type BeadasMeta = {
   tervezett: { platform: string; fiok: string }[];
   kihagyva: Kihagyva[];
   figyelmeztetesek: string[];
+  piszkozat?: boolean;
 };
 
 const platformOf = (integration: Pick<Integration, 'providerIdentifier'>) =>
@@ -194,7 +197,7 @@ export class VideoBeadasService {
       return {
         platform: platformOf(post.integration),
         fiok: fiokOf(post.integration),
-        allapot: 'utemezve' as const,
+        allapot: settings.beadas.piszkozat ? ('piszkozat' as const) : ('utemezve' as const),
         posztId: post.id,
         idopont: dayjs.utc(post.publishDate).toISOString(),
         szabaly: (settings.beadas.szabaly as Szabaly | null) || null,
@@ -406,6 +409,7 @@ export class VideoBeadasService {
       tervezett: kesz.map((k) => ({ platform: platformOf(k.integration), fiok: fiokOf(k.integration) })),
       kihagyva,
       figyelmeztetesek,
+      ...(koteg.piszkozat ? { piszkozat: true } : {}),
     });
 
     const hibak: Record<string, string> = {};
@@ -414,7 +418,7 @@ export class VideoBeadasService {
         // the existing create path, one channel per call so a failure costs that channel only
         const mapped = await this._postsService.mapTypeToPost(
           {
-            type: 'schedule',
+            type: koteg.piszkozat ? 'draft' : 'schedule',
             date,
             shortLink: false,
             tags: [],

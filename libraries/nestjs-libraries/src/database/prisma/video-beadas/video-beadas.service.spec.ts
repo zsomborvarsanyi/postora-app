@@ -47,6 +47,7 @@ const KOTEGEK = {
     csatornak: [{ platform: 'instagram', internalId: 'ig-vzs' }],
   },
   sara: { aktiv: false, csatornak: [{ platform: 'instagram', internalId: 'ig-sara' }] },
+  kezi: { piszkozat: true, fiokKulcsszo: { uzleti: 'érdekel' }, csatornak: [{ platform: 'instagram', internalId: 'ig-vzs' }] },
 };
 
 // two Instagram integrations share a display name on purpose: only platform + internalId may tell them apart
@@ -309,6 +310,22 @@ describe('VideoBeadasService', () => {
       const warned = await without.service.bead('org-1', body({ marka: 'vzs_hu', termek: 'uzleti', landingSlug: undefined, felirat: 'no keyword' }));
       expect(row(warned, 'instagram').szabaly.el).toBe(false);
       expect(warned.figyelmeztetesek).toHaveLength(2);
+    });
+
+    it('a draft-only brand stores drafts, reports them as such, and stays idempotent', async () => {
+      const { service, posts, createPost } = makeService();
+      const call = body({ marka: 'kezi', termek: 'uzleti', landingSlug: undefined });
+      const answer = await service.bead('org-1', call);
+
+      expect(createPost.mock.calls.map(([, dto]: any[]) => dto.type)).toEqual(['draft']);
+      expect(row(answer, 'instagram').allapot).toBe('piszkozat');
+      expect(JSON.parse(posts[0].settings).beadas.piszkozat).toBe(true);
+      expect(await service.bead('org-1', call)).toEqual(answer);
+      expect(posts).toHaveLength(1);
+
+      const scheduled = makeService();
+      await scheduled.service.bead('org-1', body());
+      expect(scheduled.createPost.mock.calls.every(([, dto]: any[]) => dto.type === 'schedule')).toBe(true);
     });
 
     it('stores the transcript, the catalogue ids and one shared csoport on every post, and fills the title', async () => {
