@@ -1,5 +1,6 @@
 import {
   IsDateString,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -36,6 +37,11 @@ export class VideoBeadasDto {
   @IsString({ message: 'A "landingSlug" szöveg (a LON landing oldal azonosítója).' })
   @IsOptional()
   landingSlug?: string;
+
+  // LON sponsor of a product video's link; the server default (VIDEO_BEADAS_LON_SZPONZOR_ID) when left out
+  @IsInt({ message: 'A "szponzorId" egész szám (a LON szponzor azonosítója), vagy hagyd el az alapértelmezetthez.' })
+  @IsOptional()
+  szponzorId?: number;
 
   @IsDateString({}, { message: 'Az "idopont" ISO dátum legyen (pl. 2026-12-24T17:00:00Z), vagy hagyd el.' })
   @IsOptional()

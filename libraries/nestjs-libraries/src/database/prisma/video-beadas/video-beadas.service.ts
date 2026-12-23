@@ -530,7 +530,14 @@ export class VideoBeadasService {
         `Ismeretlen LON cikkszám a "termek" mezőben: "${body.termek}". A cikkszámokat a GET /public/v1/comment-automation/lon/options adja vissza.`
       );
     }
-    const distributorId = Number(process.env.VIDEO_BEADAS_LON_SZPONZOR_ID);
+    if (body.szponzorId && !options.sponsors.some((sp) => sp.id === body.szponzorId)) {
+      throw new BadRequestException(
+        `Ismeretlen "szponzorId": ${body.szponzorId}. Választható: ${options.sponsors
+          .map((sp) => `${sp.id} (${sp.name})`)
+          .join(', ')}.`
+      );
+    }
+    const distributorId = body.szponzorId || Number(process.env.VIDEO_BEADAS_LON_SZPONZOR_ID);
     if (!distributorId) {
       throw new InternalServerErrorException(
         'A VIDEO_BEADAS_LON_SZPONZOR_ID szerverbeállítás hiányzik, termékes videó nem adható be.'

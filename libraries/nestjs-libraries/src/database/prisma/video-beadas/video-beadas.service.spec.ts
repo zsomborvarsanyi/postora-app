@@ -123,7 +123,7 @@ const makeService = (options: {
       getOptions: jest.fn().mockResolvedValue({
         landingPages: [{ slug: 'kreatin', label: 'Kreatin' }],
         products: [{ sku: '110487', name: 'Product', brand: 'Brand' }],
-        sponsors: [],
+        sponsors: [{ id: 9, name: 'Másik' }],
       }),
       generateLink,
     } as any,
@@ -253,6 +253,13 @@ describe('VideoBeadasService', () => {
   });
 
   describe('template to rule', () => {
+    it('LON product: a szponzorId in the call overrides the server default, an unknown one is refused', async () => {
+      const { service, posts } = makeService();
+      await service.bead('org-1', body({ szponzorId: 9 }));
+      expect(JSON.parse(posts.find((p) => p.integration.id === 'i-ig').settings).commentRule.lonLink.distributorId).toBe(9);
+      await expect(service.bead('org-1', body({ szponzorId: 5, kulcs: 'masik-kulcs-1' }))).rejects.toThrow(/Választható: 9 \(Másik\)/);
+    });
+
     it('LON product: post-scoped {{lon_link}} rule with a complete spec, the one keyword and a minted fallback', async () => {
       const { service, posts, generateLink } = makeService();
       const answer = await service.bead('org-1', body());

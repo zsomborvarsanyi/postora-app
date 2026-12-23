@@ -42,6 +42,11 @@ The answer lists every channel as "utemezve" (with posztId) or "kihagyva" (with 
           .string()
           .optional()
           .describe('LON landing page slug (from lonLinkOptions); alone, without termek, for a landing-only video'),
+        szponzorId: z
+          .number()
+          .int()
+          .optional()
+          .describe('LON sponsor id for a product video link (from lonLinkOptions); omit for the server default'),
         idopont: z
           .string()
           .optional()

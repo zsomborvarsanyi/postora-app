@@ -781,6 +781,29 @@ model mastra_ai_spans {
   endedAtZ     DateTime? @default(now()) @db.Timestamptz(6)
   createdAtZ   DateTime? @default(now()) @db.Timestamptz(6)
   updatedAtZ   DateTime? @default(now()) @db.Timestamptz(6)
+  // columns the installed @mastra/pg adds itself; without them every start drops and re-adds them (1600 column limit)
+  entityType   String?
+  entityId     String?
+  entityName   String?
+  parentEntityType String?
+  parentEntityId String?
+  parentEntityName String?
+  rootEntityType String?
+  rootEntityId String?
+  rootEntityName String?
+  userId       String?
+  organizationId String?
+  resourceId   String?
+  runId        String?
+  sessionId    String?
+  threadId     String?
+  requestId    String?
+  environment  String?
+  serviceName  String?
+  experimentId String?
+  source       String?
+  tags         Json?
+  requestContext Json?
 
   @@index([name], map: "public_mastra_ai_spans_name_idx")
   @@index([parentSpanId, startedAt(sort: Desc)], map: "public_mastra_ai_spans_parentspanid_startedat_idx")
@@ -865,6 +888,7 @@ model mastra_scorers {
   createdAtZ           DateTime? @default(now()) @db.Timestamptz(6)
   updatedAtZ           DateTime? @default(now()) @db.Timestamptz(6)
   spanId               String?
+  requestContext       Json?
 
   @@index([traceId, spanId, createdAt(sort: Desc)], map: "public_mastra_scores_trace_id_span_id_created_at_idx")
 }
