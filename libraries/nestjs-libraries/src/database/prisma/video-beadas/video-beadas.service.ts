@@ -118,12 +118,15 @@ type BeadasMeta = {
   media: { id: string; path: string };
   helyiVideoId?: string;
   driveFileId?: string;
+  adatlap?: Record<string, unknown>;
   szabaly: Szabaly | null;
   tervezett: { platform: string; fiok: string }[];
   kihagyva: Kihagyva[];
   figyelmeztetesek: string[];
   piszkozat?: boolean;
 };
+
+const ADATLAP_MAX_BYTES = 20000;
 
 const platformOf = (integration: Pick<Integration, 'providerIdentifier'>) =>
   integration.providerIdentifier.split('-')[0];
@@ -274,6 +277,11 @@ export class VideoBeadasService {
           body.landingSlug ?? null
         )}.`
       );
+    }
+
+    // every post of the submission carries a copy in its settings, so keep it small
+    if (body.adatlap && Buffer.byteLength(JSON.stringify(body.adatlap)) > ADATLAP_MAX_BYTES) {
+      throw new BadRequestException(`Az "adatlap" legfeljebb ${ADATLAP_MAX_BYTES} bájt lehet.`);
     }
 
     const media = await this.media(orgId, body.video);
@@ -455,6 +463,7 @@ export class VideoBeadasService {
       media,
       helyiVideoId: body.helyiVideoId,
       driveFileId: body.driveFileId,
+      ...(body.adatlap ? { adatlap: body.adatlap } : {}),
       szabaly,
       tervezett: kesz.map((k) => ({ platform: platformOf(k.integration), fiok: fiokOf(k.integration) })),
       kihagyva,

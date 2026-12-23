@@ -382,6 +382,16 @@ describe('VideoBeadasService', () => {
       expect(all.every((s) => JSON.stringify(s.beadas.media) === JSON.stringify(media))).toBe(true);
       expect(all.find((s) => s.title).title).toBe('First line');
     });
+
+    it('stores the fact sheet (adatlap) on every post and refuses an oversized one before anything is created', async () => {
+      const { service, posts } = makeService();
+      await service.bead('org-1', body({ adatlap: { hossz_mp: 39.2, vagasok: 3 } }));
+      expect(posts.map((p) => JSON.parse(p.settings).beadas.adatlap)).toEqual(posts.map(() => ({ hossz_mp: 39.2, vagasok: 3 })));
+
+      const big = makeService();
+      await expect(big.service.bead('org-1', body({ adatlap: { x: 'a'.repeat(20001) } }))).rejects.toThrow(/adatlap/);
+      expect(big.posts).toHaveLength(0);
+    });
   });
 
   it('kovetkezoSav skips today when the slot passed and any day that already has a post near the slot', () => {

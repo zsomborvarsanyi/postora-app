@@ -2,6 +2,7 @@ import {
   IsDateString,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -62,4 +63,10 @@ export class VideoBeadasDto {
   @MaxLength(200, { message: 'A "driveFileId" legfeljebb 200 karakter.' })
   @IsOptional()
   driveFileId?: string;
+
+  // the editing tool's fact sheet of the video (length, cuts, hook title, decorations, music...); stored with the
+  // posts for the daily collector, never published. Size is capped in the service.
+  @IsObject({ message: 'Az "adatlap" JSON objektum legyen (a videó adatai), vagy hagyd el.' })
+  @IsOptional()
+  adatlap?: Record<string, unknown>;
 }
