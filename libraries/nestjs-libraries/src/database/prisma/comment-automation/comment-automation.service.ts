@@ -361,7 +361,7 @@ export class CommentAutomationService {
       commenterUsername?: string;
       commentText: string;
       providerPostId?: string;
-      post: { id: string; releaseURL?: string | null } | null;
+      post: { id: string; releaseURL?: string | null; settings?: string | null } | null;
       dmStatus: 'sent' | 'failed' | 'none';
     }
   ) {
@@ -380,6 +380,10 @@ export class CommentAutomationService {
         triggers = JSON.parse(rule.triggers);
       } catch {}
       const { post, ...rest } = comment;
+      let csoport: string | undefined;
+      try {
+        csoport = JSON.parse(post?.settings || '{}')?.beadas?.csoport || undefined;
+      } catch {}
 
       await this._lonLinkService.sendCommentLead(
         {
@@ -393,6 +397,7 @@ export class CommentAutomationService {
           // same trust rule as {{lon_link}}: the stored postId only counts on a post-scoped rule
           postId: post?.id || (rule.providerPostId && spec?.postId) || undefined,
           postUrl: post?.releaseURL || undefined,
+          csoport,
           happenedAt: new Date().toISOString(),
         },
         3000

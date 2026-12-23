@@ -51,7 +51,7 @@ describe('CommentAutomationService - commenter storage and LON lead', () => {
         getActiveRulesForIntegration: jest.fn().mockResolvedValue([rule]),
         findPostByProviderPostId: jest
           .fn()
-          .mockResolvedValue({ id: 'post-1', releaseURL: 'https://example.com/p/1' }),
+          .mockResolvedValue({ id: 'post-1', releaseURL: 'https://example.com/p/1', settings: '{"beadas":{"csoport":"G1"}}' }),
       } as any,
       {
         getSocialIntegration: () => ({ privateReply }),
@@ -121,6 +121,7 @@ describe('CommentAutomationService - commenter storage and LON lead', () => {
         postId: 'post-1',
         providerPostId: 'media-1',
         postUrl: 'https://example.com/p/1',
+        csoport: 'G1',
         dmStatus: 'sent',
         happenedAt: expect.any(String),
       },

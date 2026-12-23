@@ -39,6 +39,8 @@ export type LonCommentLeadParams = {
   landingSlug?: string;
   productSku?: string;
   postId?: string;
+  // the video-beadas submission the post belongs to (settings.beadas.csoport): one video across platforms
+  csoport?: string;
   providerPostId?: string;
   postUrl?: string;
   dmStatus: 'sent' | 'failed' | 'none';

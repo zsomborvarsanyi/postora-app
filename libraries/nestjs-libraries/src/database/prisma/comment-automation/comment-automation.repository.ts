@@ -125,7 +125,7 @@ export class CommentAutomationRepository {
             : []),
         ],
       },
-      select: { id: true, releaseURL: true },
+      select: { id: true, releaseURL: true, settings: true },
     });
   }
 
