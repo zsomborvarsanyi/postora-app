@@ -59,6 +59,7 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   identifier = 'youtube';
   name = 'YouTube';
   isBetweenSteps = true;
+  supportsCommentAutomation = true;
   dto = YoutubeSettingsDto;
   /*
    * MINDEN SCOPE EGY TENYLEGESEN HASZNALT FUNKCIOHOZ TARTOZIK.
@@ -907,6 +908,57 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
 
       pendingData = finalize.pendingData;
     }
+  }
+
+  // YouTube has no comment webhook, so comment automation asks for the newest threads. One call (1 quota unit) covers
+  // every video of the channel, unlisted ones included for the owner's token.
+  // shortcut: first page only (the 100 newest threads), page through if a channel ever gets more between two polls
+  async fetchRecentComments(integration: Integration) {
+    const response = await this.fetch(
+      `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&allThreadsRelatedToChannelId=${integration.internalId}&order=time&maxResults=100&textFormat=plainText`,
+      { headers: { Authorization: `Bearer ${integration.token}` } },
+      'list comments'
+    );
+    const { items } = await response.json();
+
+    return (items || []).map((thread: any) => {
+      const comment = thread.snippet.topLevelComment.snippet;
+      return {
+        // a thread's id is its top-level comment's id, which is what a reply's parentId takes
+        id: thread.id,
+        text: comment.textOriginal || comment.textDisplay || '',
+        postId: thread.snippet.videoId,
+        createdAt: comment.publishedAt,
+        own: comment.authorChannelId?.value === integration.internalId,
+        commenter: {
+          id: comment.authorChannelId?.value,
+          name: comment.authorDisplayName,
+          username: comment.authorDisplayName,
+        },
+      };
+    });
+  }
+
+  // comments.insert, 50 quota units. The youtube.force-ssl scope is what allows it.
+  async replyToComment(
+    integration: Integration,
+    commentId: string,
+    message: string
+  ): Promise<void> {
+    await this.fetch(
+      'https://www.googleapis.com/youtube/v3/comments?part=snippet',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${integration.token}`,
+          'Content-Type': 'application/json; charset=UTF-8',
+        },
+        body: JSON.stringify({
+          snippet: { parentId: commentId, textOriginal: message },
+        }),
+      },
+      'reply to comment'
+    );
   }
 
   async analytics(

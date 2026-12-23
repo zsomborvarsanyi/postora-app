@@ -77,7 +77,9 @@ export class CommentAutomationService {
       }
     }
 
-    return this._commentAutomationRepository.upsertRule(orgId, integrationId, body);
+    const rule = await this._commentAutomationRepository.upsertRule(orgId, integrationId, body);
+    await this.startCommentPolling();
+    return rule;
   }
 
   private parseLonLink(stored: string | null | undefined) {
@@ -218,7 +220,140 @@ export class CommentAutomationService {
       copied++;
     }
 
+    await this.startCommentPolling();
     return { copied };
+  }
+
+  // The poll loop for providers with no comment webhook, one for the whole installation. The fixed workflow id makes a
+  // second start a no-op, so this is called wherever a rule can come to life (and once at backend start).
+  async startCommentPolling() {
+    try {
+      await this._temporalService.client
+        .getRawClient()
+        ?.workflow.start('commentPollWorkflow', {
+          workflowId: 'comment-poll-workflow',
+          taskQueue: 'main',
+        });
+    } catch (err) {
+      // WorkflowExecutionAlreadyStartedError is the normal case
+    }
+  }
+
+  // shortcut: the access tokens the poll refreshes live in this process only, move to the Integration row if the
+  // orchestrator ever runs as more than one process
+  private _pollTokens = new Map<string, { token: string; expiresAt: number }>();
+
+  // An integration whose access token is good for the next few minutes. Deliberately not RefreshIntegrationService:
+  // that one disconnects the channel when a refresh fails, and a poll that runs all day must never be the reason a
+  // channel with scheduled posts drops off. A failed refresh throws and the caller skips the round.
+  private async withFreshToken(integration: Integration): Promise<Integration> {
+    const soon = Date.now() + 5 * 60 * 1000;
+    if (new Date(integration.tokenExpiration || 0).getTime() > soon) {
+      return integration;
+    }
+
+    const cached = this._pollTokens.get(integration.id);
+    if (cached && cached.expiresAt > soon) {
+      return { ...integration, token: cached.token };
+    }
+
+    const refreshed = await this._integrationManager
+      .getSocialIntegration(integration.providerIdentifier)
+      .refreshToken(integration.refreshToken);
+    this._pollTokens.set(integration.id, {
+      token: refreshed.accessToken,
+      expiresAt: Date.now() + refreshed.expiresIn * 1000,
+    });
+    return { ...integration, token: refreshed.accessToken };
+  }
+
+  // One round of the comment poll: every channel of a polled provider that has an active comment rule is asked for its
+  // newest comments, and each comment not seen before goes through the same processIncomingComment the webhook feeds.
+  // The channel's own comments are left out, a comment handled once is never handled again, and a rule only answers
+  // comments written after the rule was created (see processIncomingComment).
+  //
+  // A reply costs the platform's API quota (50 of YouTube's 10 000 daily units, shared with everything else the app
+  // does there), so matches are capped per 24 hours across all polled channels (COMMENT_POLL_DAILY_REPLIES, default
+  // 40). Comments over the cap stay unhandled and are picked up once there is room again.
+  //
+  // Never throws: the workflow behind it has to keep looping. Returns how long the workflow should wait
+  // (COMMENT_POLL_MINUTES, default 5).
+  async pollComments() {
+    const nextPollMinutes = Math.max(1, Number(process.env.COMMENT_POLL_MINUTES) || 5);
+
+    try {
+      const identifiers = this._integrationManager.getCommentPollingIdentifiers();
+      const channels = identifiers.length
+        ? await this._commentAutomationRepository.getIntegrationsWithActiveCommentRules(identifiers)
+        : [];
+      if (!channels.length) {
+        return { nextPollMinutes };
+      }
+
+      let budget =
+        (Number(process.env.COMMENT_POLL_DAILY_REPLIES) || 40) -
+        (await this._commentAutomationRepository.countMatchedCommentsSince(
+          channels.map((channel) => channel.id),
+          new Date(Date.now() - 24 * 60 * 60 * 1000)
+        ));
+
+      for (const channel of channels) {
+        try {
+          const integration = await this.withFreshToken(channel);
+          const comments = (
+            await this._integrationManager
+              .getSocialIntegration(integration.providerIdentifier)
+              .fetchRecentComments!(integration)
+          ).filter((comment) => !comment.own);
+
+          const seen = new Set(
+            await this._commentAutomationRepository.findProcessedCommentIds(
+              integration.id,
+              comments.map((comment) => comment.id)
+            )
+          );
+          // oldest first, so a tight budget goes to whoever has waited longest
+          const fresh = comments
+            .filter((comment) => !seen.has(comment.id))
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+          let matched = 0;
+          for (const comment of fresh) {
+            if (budget <= 0) {
+              break;
+            }
+            const result = await this.processIncomingComment(
+              integration,
+              comment.id,
+              comment.text,
+              comment.postId,
+              comment.commenter,
+              new Date(comment.createdAt)
+            );
+            if (result.matched) {
+              matched++;
+              budget--;
+            }
+          }
+
+          if (fresh.length) {
+            console.log(
+              `[comment-automation:poll] ${integration.providerIdentifier} ${integration.id}: ${fresh.length} new comment(s), ${matched} matched a rule, ${budget} replies left for today`
+            );
+          }
+        } catch (err: any) {
+          console.error(
+            `[comment-automation:poll] ${channel.providerIdentifier} ${channel.id} skipped this round: ${
+              err?.message || err
+            } ${String(err?.details?.[0]?.json || '').slice(0, 300)}`
+          );
+        }
+      }
+    } catch (err: any) {
+      console.error(`[comment-automation:poll] round failed: ${err?.message || err}`);
+    }
+
+    return { nextPollMinutes };
   }
 
   // Called once per incoming comment, from the comment-automation Temporal
@@ -229,7 +364,9 @@ export class CommentAutomationService {
     providerCommentId: string,
     commentText: string,
     providerPostId?: string,
-    commenter?: { id?: string; name?: string; username?: string }
+    commenter?: { id?: string; name?: string; username?: string },
+    // only the poll knows it (a webhook comment is always new): keeps a rule from answering comments older than itself
+    commentedAt?: Date
   ) {
     const created = await this._commentAutomationRepository.createProcessedComment({
       integrationId: integration.id,
@@ -250,11 +387,13 @@ export class CommentAutomationService {
       return { alreadyProcessed: true };
     }
 
-    const rules = await this._commentAutomationRepository.getActiveRulesForIntegration(
-      integration.id,
-      'COMMENT',
-      providerPostId
-    );
+    const rules = (
+      await this._commentAutomationRepository.getActiveRulesForIntegration(
+        integration.id,
+        'COMMENT',
+        providerPostId
+      )
+    ).filter((candidate) => !commentedAt || candidate.createdAt < commentedAt);
     const rule = matchComment(rules, commentText) as CommentAutomationRule | null;
 
     if (!rule) {

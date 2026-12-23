@@ -61,8 +61,8 @@ export const CommentAutomation = () => {
       <div className="bg-newBgColorInner p-[20px] flex flex-1 flex-col gap-[15px] transition-all items-center justify-center">
         <div className="text-[24px] text-center">
           {t(
-            'comment_automation_requires_facebook_or_instagram',
-            'Comment automation needs a connected Facebook Page or Instagram (Facebook Business) channel'
+            'comment_automation_requires_a_channel',
+            'Comment automation needs a connected Facebook Page, Instagram (Facebook Business) or YouTube channel'
           )}
         </div>
         <Button onClick={() => router.push('/launches')}>
@@ -140,6 +140,7 @@ export const CommentAutomation = () => {
       <div className="bg-newBgColorInner flex-1 flex-col flex p-[20px] gap-[12px]">
         <CommentAutomationRules
           integrationId={currentIntegration.id}
+          privateReply={!!currentIntegration.commentAutomationPrivateReply}
           siblingIntegrations={sortedIntegrations.filter(
             (integration: any) => integration.id !== currentIntegration.id
           )}

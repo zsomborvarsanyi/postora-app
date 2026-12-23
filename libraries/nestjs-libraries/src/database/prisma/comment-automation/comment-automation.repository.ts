@@ -243,6 +243,47 @@ export class CommentAutomationRepository {
     return { success: true };
   }
 
+  // The channels a comment poll has to ask about: a live channel of one of the given providers that has at least one
+  // active comment rule. No rule, no request.
+  async getIntegrationsWithActiveCommentRules(providerIdentifiers: string[]) {
+    const rules = await this._rules.model.commentAutomationRule.findMany({
+      where: {
+        active: true,
+        deletedAt: null,
+        triggerSource: 'COMMENT',
+        integration: {
+          providerIdentifier: { in: providerIdentifiers },
+          deletedAt: null,
+          disabled: false,
+          refreshNeeded: false,
+        },
+      },
+      distinct: ['integrationId'],
+      select: { integration: true },
+    });
+    return rules.map((rule) => rule.integration);
+  }
+
+  // Which of these comments were already handled (answered or looked at and left alone), in one query.
+  async findProcessedCommentIds(integrationId: string, providerCommentIds: string[]) {
+    const rows = await this._processedComments.model.processedComment.findMany({
+      where: { integrationId, providerCommentId: { in: providerCommentIds } },
+      select: { providerCommentId: true },
+    });
+    return rows.map((row) => row.providerCommentId);
+  }
+
+  // Comments that matched a rule (so a reply was attempted) on these channels since the given time.
+  countMatchedCommentsSince(integrationIds: string[], since: Date) {
+    return this._processedComments.model.processedComment.count({
+      where: {
+        integrationId: { in: integrationIds },
+        ruleId: { not: null },
+        createdAt: { gte: since },
+      },
+    });
+  }
+
   findProcessedComment(integrationId: string, providerCommentId: string) {
     return this._processedComments.model.processedComment.findUnique({
       where: { integrationId_providerCommentId: { integrationId, providerCommentId } },

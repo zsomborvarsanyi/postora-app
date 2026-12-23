@@ -33,12 +33,14 @@ export interface CommentRuleOnPublishValue {
 // spread in, {name, onChange} read out, no native ref) rather than nested
 // react-hook-form field paths, since this is a single opaque settings value.
 export const CommentRuleOnPublishEditor: FC<{
+  // a platform with no private messages (YouTube): comment trigger and public reply only
+  publicOnly?: boolean;
   name: string;
   onChange?: (event: {
     target: { name: string; value: CommentRuleOnPublishValue | undefined };
   }) => void;
 }> = (props) => {
-  const { name, onChange } = props;
+  const { name, onChange, publicOnly } = props;
   const t = useT();
   const { getValues } = useSettings();
 
@@ -140,7 +142,7 @@ export const CommentRuleOnPublishEditor: FC<{
       />
       {enabled && (
         <div className="flex flex-col gap-[12px]">
-          <Select
+          {!publicOnly && <Select
             name="commentRule-triggerSource"
             disableForm
             label={t('trigger_label', 'Trigger: what this rule reacts to')}
@@ -153,7 +155,7 @@ export const CommentRuleOnPublishEditor: FC<{
             <option value="DIRECT_MESSAGE">
               {t('trigger_direct_message', 'An inbound direct message')}
             </option>
-          </Select>
+          </Select>}
           <Select
             name="commentRule-matchType"
             disableForm
@@ -200,7 +202,7 @@ export const CommentRuleOnPublishEditor: FC<{
               onChange={(e) => setPublicReplyText(e.target.value)}
             />
           )}
-          <Textarea
+          {!publicOnly && <Textarea
             name="commentRule-privateReply"
             disableForm
             label={
@@ -216,7 +218,7 @@ export const CommentRuleOnPublishEditor: FC<{
             }
             value={privateReplyText}
             onChange={(e) => setPrivateReplyText(e.target.value)}
-          />
+          />}
           <div className="text-[12px] opacity-70">
             {t(
               'comment_rule_on_publish_note',

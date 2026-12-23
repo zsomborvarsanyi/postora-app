@@ -16,6 +16,17 @@ export class InfiniteWorkflowRegister implements OnModuleInit {
           });
       } catch (err) {}
     }
+
+    // Not behind RUN_CRON: comment rules work without it, and the loop idles (one query a round) until a polled
+    // channel has an active rule. Same start as CommentAutomationService.startCommentPolling.
+    try {
+      await this._temporalService.client
+        ?.getRawClient()
+        ?.workflow?.start('commentPollWorkflow', {
+          workflowId: 'comment-poll-workflow',
+          taskQueue: 'main',
+        });
+    } catch (err) {}
   }
 }
 

@@ -88,6 +88,12 @@ export class CommentAutomationActivity {
     );
   }
 
+  // The timer-driven counterpart of the comment webhook, for providers that have none. Never throws.
+  @ActivityMethod()
+  async pollComments() {
+    return this._commentAutomationService.pollComments();
+  }
+
   @ActivityMethod()
   async processIncomingDirectMessage(
     integrationId: string,

@@ -11,6 +11,7 @@ import { Input } from '@gitroom/react/form/input';
 import { MediumTags } from '@gitroom/frontend/components/new-launch/providers/medium/medium.tags';
 import { MediaComponent } from '@gitroom/frontend/components/media/media.component';
 import { Select } from '@gitroom/react/form/select';
+import { CommentRuleOnPublishEditor } from '@gitroom/frontend/components/comment-automation/comment-rule-on-publish';
 import { YoutubePreview } from '@gitroom/frontend/components/new-launch/providers/youtube/youtube.preview';
 const type = [
   {
@@ -76,6 +77,9 @@ const YoutubeSettings: FC = () => {
           description="Thumbnail picture (optional)"
           {...register('thumbnail')}
         />
+      </div>
+      <div className="mt-[20px]">
+        <CommentRuleOnPublishEditor publicOnly {...register('commentRule')} />
       </div>
     </div>
   );

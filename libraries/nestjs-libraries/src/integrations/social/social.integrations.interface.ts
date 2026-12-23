@@ -132,6 +132,20 @@ export interface ISocialMediaIntegration {
     vertical?: boolean;
   }>;
 
+  // For a platform with no comment webhook: the newest top-level comments under the channel's posts, in one cheap
+  // call. Comment automation calls it on a timer, and only for a channel that has an active comment rule. `own` marks a
+  // comment the channel itself wrote (never answered).
+  fetchRecentComments?(integration: Integration): Promise<
+    {
+      id: string;
+      text: string;
+      postId?: string;
+      createdAt: string;
+      own: boolean;
+      commenter: { id?: string; name?: string; username?: string };
+    }[]
+  >;
+
   privateReply?(
     integration: Integration,
     commentId: string,
@@ -206,7 +220,7 @@ export interface SocialProvider
   convertToJPEG?: boolean;
   stripLinks?: () => boolean;
   refreshCron?: boolean;
-  supportsCommentAutomation?: boolean; // Receives the Meta comment webhook and implements replyToComment/privateReply, so comment automation rules can be created for it
+  supportsCommentAutomation?: boolean; // Gets comments (the Meta comment webhook, or fetchRecentComments on a timer) and implements replyToComment, so comment automation rules can be created for it
   dto?: any;
   maxLength: (additionalSettings?: any, settings?: any) => number;
   checkValidity(

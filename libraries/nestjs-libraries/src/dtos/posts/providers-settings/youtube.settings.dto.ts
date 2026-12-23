@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { MediaDto } from '@gitroom/nestjs-libraries/dtos/media/media.dto';
 import { Type } from 'class-transformer';
+import { CommentRuleOnPublishDto } from '@gitroom/nestjs-libraries/dtos/comment-automation/comment-automation.dto';
 
 // YouTube caps the combined length of all tags at 500 characters.
 // Tags containing whitespace are wrapped in quotes by YouTube, which adds
@@ -89,4 +90,10 @@ export class YoutubeSettingsDto {
   @IsYoutubeTagsLength()
   @Type(() => YoutubeTagsSettings)
   tags: YoutubeTagsSettings[];
+
+  // Scheduling-time comment-automation rule for this video, see InstagramDto.commentRule.
+  @IsOptional()
+  @Type(() => CommentRuleOnPublishDto)
+  @ValidateNested()
+  commentRule?: CommentRuleOnPublishDto;
 }

@@ -81,8 +81,10 @@ const LON_MEDIUMS = [
 
 export const CommentAutomationRules: FC<{
   integrationId: string;
+  // false on a platform with no private messages: the rule is then a comment trigger with a public reply only
+  privateReply: boolean;
   siblingIntegrations: { id: string; name: string; picture?: string }[];
-}> = ({ integrationId, siblingIntegrations }) => {
+}> = ({ integrationId, privateReply, siblingIntegrations }) => {
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
@@ -106,13 +108,14 @@ export const CommentAutomationRules: FC<{
         children: (
           <AddOrEditRule
             integrationId={integrationId}
+            privateReply={privateReply}
             data={rule}
             reload={mutate}
           />
         ),
       });
     },
-    [integrationId, mutate]
+    [integrationId, privateReply, mutate]
   );
 
   const deleteRule = useCallback(
@@ -254,10 +257,11 @@ export const CommentAutomationRules: FC<{
 
 export const AddOrEditRule: FC<{
   integrationId: string;
+  privateReply: boolean;
   data?: any;
   reload: () => void;
 }> = (props) => {
-  const { integrationId, data, reload } = props;
+  const { integrationId, privateReply, data, reload } = props;
   const fetch = useFetch();
   const t = useT();
   const modal = useModals();
@@ -353,9 +357,11 @@ export const AddOrEditRule: FC<{
               <option value="COMMENT">
                 {t('trigger_comment', 'A comment under a post')}
               </option>
-              <option value="DIRECT_MESSAGE">
-                {t('trigger_direct_message', 'An inbound direct message')}
-              </option>
+              {privateReply && (
+                <option value="DIRECT_MESSAGE">
+                  {t('trigger_direct_message', 'An inbound direct message')}
+                </option>
+              )}
             </Select>
             {triggerSource === 'COMMENT' && (
               <Select
@@ -410,22 +416,24 @@ export const AddOrEditRule: FC<{
                 )}
               />
             )}
-            <Textarea
-              name="privateReplyText"
-              label={
-                triggerSource === 'DIRECT_MESSAGE'
-                  ? t(
-                      'direct_message_reply',
-                      'Reply sent back as a direct message. Several variants can go here, separated by a line with just ---; one is picked at random each time.'
-                    )
-                  : t(
-                      'private_reply_optional',
-                      'Private reply / DM (optional, a link here will be clickable). Several variants can go here, separated by a line with just ---; one is picked at random each time.'
-                    )
-              }
-            />
+            {privateReply && (
+              <Textarea
+                name="privateReplyText"
+                label={
+                  triggerSource === 'DIRECT_MESSAGE'
+                    ? t(
+                        'direct_message_reply',
+                        'Reply sent back as a direct message. Several variants can go here, separated by a line with just ---; one is picked at random each time.'
+                      )
+                    : t(
+                        'private_reply_optional',
+                        'Private reply / DM (optional, a link here will be clickable). Several variants can go here, separated by a line with just ---; one is picked at random each time.'
+                      )
+                }
+              />
+            )}
             <Checkbox name="active" label={t('active', 'Active')} />
-            <LonLinkPanel />
+            {privateReply && <LonLinkPanel />}
             <div className="flex gap-[10px]">
               <Button type="submit" disabled={!form.formState.isValid}>
                 {t('save', 'Save')}

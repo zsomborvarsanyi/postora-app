@@ -127,9 +127,17 @@ export class IntegrationManager {
       .map(([from]) => from);
   }
 
+  // The webhook-driven providers only: the callers are the Meta webhook lookup and the video-beadas rule templates
+  // (built on a private reply), neither of which applies to a polled provider.
   getCommentAutomationIdentifiers() {
     return socialIntegrationList
-      .filter((p) => p.supportsCommentAutomation)
+      .filter((p) => p.supportsCommentAutomation && !p.fetchRecentComments)
+      .map((p) => p.identifier);
+  }
+
+  getCommentPollingIdentifiers() {
+    return socialIntegrationList
+      .filter((p) => p.supportsCommentAutomation && p.fetchRecentComments)
       .map((p) => p.identifier);
   }
 

@@ -106,6 +106,7 @@ export class IntegrationsController {
             editor: findIntegration.editor,
             stripLinks: !!findIntegration?.stripLinks?.(),
             commentAutomation: !!findIntegration?.supportsCommentAutomation,
+            commentAutomationPrivateReply: !!findIntegration?.privateReply,
             picture: p.picture || '/no-picture.jpg',
             identifier: p.providerIdentifier,
             inBetweenSteps: p.inBetweenSteps,
