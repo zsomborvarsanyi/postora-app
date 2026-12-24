@@ -25,6 +25,7 @@ export class CommentAutomationRuleCopyTool implements AgentToolInterface {
       description: `
 Appends a copy of every current rule on "integrationId" to each channel in "targetIntegrationIds". Existing rules on those target channels are kept, not replaced.
 A copied rule always lands channel-wide on the target (providerPostId is dropped) - a source post id only exists on the source channel.
+A copy is switched off (active: false) when the source rule was scoped to one post, or when the target is a channel whose comments are polled (YouTube). Activate it with commentAutomationRuleUpsert only if the user wants it to answer on the whole channel.
 `,
       inputSchema: z.object({
         integrationId: z

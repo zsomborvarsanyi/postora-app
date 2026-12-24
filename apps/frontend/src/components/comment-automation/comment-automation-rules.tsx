@@ -290,6 +290,9 @@ export const AddOrEditRule: FC<{
 
   const triggerSource = form.watch('triggerSource');
   const matchType = form.watch('matchType');
+  // Controlled below: the posts arrive after the form is filled, a native select
+  // shows its first option until then, and a mere blur would save that one.
+  const providerPostId = form.watch('providerPostId');
 
   const loadPosts = useCallback(async () => {
     return (await fetch(`/comment-automation/${integrationId}/posts`)).json();
@@ -366,6 +369,7 @@ export const AddOrEditRule: FC<{
             {triggerSource === 'COMMENT' && (
               <Select
                 name="providerPostId"
+                value={providerPostId}
                 label={t(
                   'scope_to_post',
                   'Scope to one specific post (optional - a post-specific rule wins over a whole-channel rule)'
@@ -374,6 +378,14 @@ export const AddOrEditRule: FC<{
                 <option value="">
                   {t('whole_channel', 'Whole channel (default)')}
                 </option>
+                {!!data?.providerPostId &&
+                  !(posts || []).some(
+                    (post: any) => post.releaseId === data.providerPostId
+                  ) && (
+                    <option value={data.providerPostId}>
+                      {t('saved_post', 'Saved post')} - {data.providerPostId}
+                    </option>
+                  )}
                 {(posts || []).map((post: any) => (
                   <option key={post.releaseId} value={post.releaseId}>
                     {new Date(post.publishDate).toLocaleDateString()} -{' '}
@@ -708,7 +720,7 @@ const CopyRulesModal: FC<{
       <div className="text-customColor18">
         {t(
           'copy_rules_description',
-          'This appends every current rule from this channel to the channels you pick below. Existing rules on those channels are kept, not replaced.'
+          'This appends every current rule from this channel to the channels you pick below. Existing rules on those channels are kept, not replaced. A copy always applies to the whole channel, so a rule made for one specific post is copied switched off, and so is every rule copied to a channel with a daily reply limit (YouTube). Check those before you activate them.'
         )}
       </div>
       <div className="flex flex-col gap-[8px]">

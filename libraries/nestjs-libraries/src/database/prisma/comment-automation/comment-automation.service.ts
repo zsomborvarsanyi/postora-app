@@ -188,6 +188,12 @@ export class CommentAutomationService {
   // here, not just trusted from the request body - without this, a caller
   // could pass another organization's integration id as a target and have
   // our rule text start auto-replying on a channel we don't own.
+  //
+  // A copy is always channel-wide, so it lands switched off where that would
+  // answer more than anyone asked for: when the source rule was scoped to one
+  // post, and on a polled channel, where every reply comes out of the shared
+  // daily cap (see pollComments). A direct message rule is not copied to a
+  // polled channel, no message ever arrives there.
   async copyRulesToIntegrations(
     orgId: string,
     sourceIntegrationId: string,
@@ -202,6 +208,7 @@ export class CommentAutomationService {
       return { copied: 0 };
     }
 
+    const polled = this._integrationManager.getCommentPollingIdentifiers();
     let copied = 0;
     for (const targetIntegrationId of targetIntegrationIds) {
       if (targetIntegrationId === sourceIntegrationId) continue;
@@ -212,10 +219,16 @@ export class CommentAutomationService {
       );
       if (!target) continue;
 
+      const isPolled = polled.includes(target.providerIdentifier);
       await this._commentAutomationRepository.copyRulesToIntegration(
         orgId,
         targetIntegrationId,
         sourceRules
+          .filter((rule) => !isPolled || rule.triggerSource === 'COMMENT')
+          .map((rule) => ({
+            ...rule,
+            active: rule.active && !rule.providerPostId && !isPolled,
+          }))
       );
       copied++;
     }
@@ -293,7 +306,7 @@ export class CommentAutomationService {
       let budget =
         (Number(process.env.COMMENT_POLL_DAILY_REPLIES) || 40) -
         (await this._commentAutomationRepository.countMatchedCommentsSince(
-          channels.map((channel) => channel.id),
+          identifiers,
           new Date(Date.now() - 24 * 60 * 60 * 1000)
         ));
 

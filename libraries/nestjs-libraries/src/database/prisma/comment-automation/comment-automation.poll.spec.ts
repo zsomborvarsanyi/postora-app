@@ -219,3 +219,31 @@ describe('CommentAutomationService.pollComments', () => {
     expect(await service.pollComments()).toEqual({ nextPollMinutes: 1 });
   });
 });
+
+describe('CommentAutomationService.copyRulesToIntegrations', () => {
+  it('copies a rule switched off when it was scoped to one post or the target is a polled channel', async () => {
+    const copyRulesToIntegration = jest.fn();
+    const service = new CommentAutomationService(
+      {
+        getRules: jest.fn().mockResolvedValue([
+          { id: 'wide', active: true, triggerSource: 'COMMENT', providerPostId: null },
+          { id: 'one-post', active: true, triggerSource: 'COMMENT', providerPostId: 'post-1' },
+          { id: 'dm', active: true, triggerSource: 'DIRECT_MESSAGE', providerPostId: null },
+        ]),
+        copyRulesToIntegration,
+      } as any,
+      { getCommentPollingIdentifiers: () => ['youtube'] } as any,
+      {
+        getIntegrationById: async (_org: string, id: string) => ({ id, providerIdentifier: id }),
+      } as any,
+      {} as any,
+      {} as any
+    );
+
+    expect(await service.copyRulesToIntegrations('org', 'source', ['instagram', 'youtube'])).toEqual({ copied: 2 });
+
+    const active = (call: number) => copyRulesToIntegration.mock.calls[call][2].map((rule: any) => rule.active);
+    expect(active(0)).toEqual([true, false, true]);
+    expect(active(1)).toEqual([false, false]);
+  });
+});

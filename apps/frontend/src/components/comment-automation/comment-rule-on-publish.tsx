@@ -142,20 +142,22 @@ export const CommentRuleOnPublishEditor: FC<{
       />
       {enabled && (
         <div className="flex flex-col gap-[12px]">
-          {!publicOnly && <Select
-            name="commentRule-triggerSource"
-            disableForm
-            label={t('trigger_label', 'Trigger: what this rule reacts to')}
-            value={triggerSource}
-            onChange={(e) => setTriggerSource(e.target.value as any)}
-          >
-            <option value="COMMENT">
-              {t('trigger_comment', 'A comment under this post')}
-            </option>
-            <option value="DIRECT_MESSAGE">
-              {t('trigger_direct_message', 'An inbound direct message')}
-            </option>
-          </Select>}
+          {!publicOnly && (
+            <Select
+              name="commentRule-triggerSource"
+              disableForm
+              label={t('trigger_label', 'Trigger: what this rule reacts to')}
+              value={triggerSource}
+              onChange={(e) => setTriggerSource(e.target.value as any)}
+            >
+              <option value="COMMENT">
+                {t('trigger_comment', 'A comment under this post')}
+              </option>
+              <option value="DIRECT_MESSAGE">
+                {t('trigger_direct_message', 'An inbound direct message')}
+              </option>
+            </Select>
+          )}
           <Select
             name="commentRule-matchType"
             disableForm
@@ -202,23 +204,25 @@ export const CommentRuleOnPublishEditor: FC<{
               onChange={(e) => setPublicReplyText(e.target.value)}
             />
           )}
-          {!publicOnly && <Textarea
-            name="commentRule-privateReply"
-            disableForm
-            label={
-              triggerSource === 'DIRECT_MESSAGE'
-                ? t(
-                    'direct_message_reply',
-                    'Reply sent back as a direct message. Several variants can go here, separated by a line with just ---; one is picked at random each time.'
-                  )
-                : t(
-                    'private_reply_optional',
-                    'Private reply / DM (optional, a link here will be clickable). Several variants can go here, separated by a line with just ---; one is picked at random each time.'
-                  )
-            }
-            value={privateReplyText}
-            onChange={(e) => setPrivateReplyText(e.target.value)}
-          />}
+          {!publicOnly && (
+            <Textarea
+              name="commentRule-privateReply"
+              disableForm
+              label={
+                triggerSource === 'DIRECT_MESSAGE'
+                  ? t(
+                      'direct_message_reply',
+                      'Reply sent back as a direct message. Several variants can go here, separated by a line with just ---; one is picked at random each time.'
+                    )
+                  : t(
+                      'private_reply_optional',
+                      'Private reply / DM (optional, a link here will be clickable). Several variants can go here, separated by a line with just ---; one is picked at random each time.'
+                    )
+              }
+              value={privateReplyText}
+              onChange={(e) => setPrivateReplyText(e.target.value)}
+            />
+          )}
           <div className="text-[12px] opacity-70">
             {t(
               'comment_rule_on_publish_note',

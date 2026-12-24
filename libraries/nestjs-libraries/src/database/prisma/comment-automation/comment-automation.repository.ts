@@ -273,11 +273,11 @@ export class CommentAutomationRepository {
     return rows.map((row) => row.providerCommentId);
   }
 
-  // Comments that matched a rule (so a reply was attempted) on these channels since the given time.
-  countMatchedCommentsSince(integrationIds: string[], since: Date) {
+  // Comments that matched a rule (so a reply was attempted) on any channel of these providers since the given time.
+  countMatchedCommentsSince(providerIdentifiers: string[], since: Date) {
     return this._processedComments.model.processedComment.count({
       where: {
-        integrationId: { in: integrationIds },
+        integration: { providerIdentifier: { in: providerIdentifiers } },
         ruleId: { not: null },
         createdAt: { gte: since },
       },
